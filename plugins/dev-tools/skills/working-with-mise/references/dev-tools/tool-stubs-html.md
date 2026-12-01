@@ -1,328 +1,300 @@
----
-title: "Tool Stubs | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
+Tool stubs [​](#tool-stubs)
 
-# Tool Stubs [​](#tool-stubs)
+A tool stub is an executable file that records how to get and run one tool. Commit it to a repository so that a command such as `./bin/py` runs the intended version and passes its arguments along. mise installs the tool the first time the stub runs; `mise install` does not look for stub files.
 
-Tool stubs allow you to create executable files with embedded TOML configuration for tool execution. They provide a convenient way to define tool versions, backends, and execution parameters directly within executable scripts. They are also a good way to have some tools in mise lazy-load since the tools are only fetched when called and not when calling something like `mise install`.
+Use a stub when the executable file itself should carry the tool definition, for example a script directory that works without a project `mise.toml`. For a set of tools that should install when first used, prefer [`lazy = true` in `[tools]`](https://mise.jdx.dev/dev-tools/shims.html#lazy-tools). For a one-line wrapper without download metadata, see [a `mise exec` wrapper](#alternative-creating-simple-stubs-with-mise-x). Tool stubs are modeled on Meta's [dotslash](https://github.com/facebook/dotslash).
 
-This feature is inspired by [dotslash](https://github.com/facebook/dotslash), which pioneered the concept of executable files with embedded configuration for portable tool execution.
+A stub needs `mise` on `PATH`, unless it was generated with [`--bootstrap`](#bootstrap), which installs mise first.
 
-## Overview [​](#overview)
+## Write a stub [​](#tool-non-http-stubs)
 
-A tool stub is an executable file that begins with a shebang line pointing to `mise tool-stub` and contains TOML configuration specifying which tool to execute and how to execute it. When the stub is run, mise automatically installs the specified tool version (if needed) and executes it with the provided arguments.
+A stub starts with a shebang that runs `mise tool-stub`, followed by TOML that names the tool. Save this as `bin/py`:
 
-Tool stubs can use any mise backend but because they default to http—and http backend tools have things like urls and don't require a version—the http stubs look a bit different than non-http stubs.
+bin/py
 
-TIP
-
-Tool stubs are particularly useful for adding less-commonly used tools to your mise setup. Since tools are only installed when their stub is first executed, you can define many tools without the overhead of installing them all upfront. This is perfect for specialized tools, testing utilities, or project-specific binaries that you might not use every day.
-
-## Tool (non-http) Stubs [​](#tool-non-http-stubs)
-
-bash
+toml
 
 ```
 #!/usr/bin/env -S mise tool-stub
-# Optional comment describing the tool
 
-version = "1.0.0"
 tool = "python"
+version = "3.14"
 bin = "python"
 ```
 
-Why use `env -S`?
+Make it executable and run it:
 
-The `-S` flag tells `env` to split the command line on spaces, allowing multiple arguments to be passed to the interpreter. This is necessary because shebangs on Unix systems traditionally only support a single argument after the interpreter path. Using `env -S mise tool-stub` allows the shebang to work correctly by splitting it into `env` → `mise` → `tool-stub`.
+sh
 
-## Configuration Fields [​](#configuration-fields)
+```
+chmod +x ./bin/py
+./bin/py --version
+./bin/py -c 'import sys; print(sys.executable)'
+```
 
-Tool stub configuration is essentially a subset of what can be done in `mise.toml` [tools] sections, with the addition of a `tool` field to specify which tool to use. All the same options available for tool configuration in `mise.toml` are supported in tool stubs.
+The stub is named `py` but runs the installed `python` executable, and arguments after the stub path go to Python. A backend stub resolves `version` the way `mise.toml` does; use an exact version or [lock the stub](#locked-tool-stub) when everyone must get the same build.
 
-### Optional Fields [​](#optional-fields)
+`env -S` splits the rest of the shebang line into separate arguments, because a Unix shebang passes at most one argument to its interpreter.
 
-- `tool` - Explicit tool name or backend specification (e.g., "python", "github:cli/cli"). This is the only field unique to tool stubs - it specifies which tool entry from the configuration to use. If omitted and a `url` field is present, defaults to the HTTP backend.
-- `version` - The version of the tool to use
-- `bin` - The binary name to execute within the tool (defaults to the stub filename)
+## Stub fields [​](#configuration-fields)
 
-## HTTP Stubs [​](#http-stubs)
+A stub holds one tool declaration, not a whole `mise.toml`. Put the fields at the top level, without a `[tools]` table:
 
-For multi-platform tarballs:
+| Field | Default | Purpose |
+| --- | --- | --- |
+| `tool` | `http:<file name>` when a URL is present, else the file name | Tool name or backend, such as `python` or `github:cli/cli` |
+| `version` | `latest` | [Version request](https://mise.jdx.dev/dev-tools/versions.html) |
+| `bin` | The stub's file name | Executable to run, relative to the installation |
+| `os` | All platforms | Platforms the stub runs on, such as `["linux", "macos/arm64"]` |
+| `install_env` | None | Environment variables for the install |
+| `url`, `checksum`, `size` | None | An HTTP download used on every platform |
+| `[platforms.<os>-<arch>]` | None | Per-platform `url`, `checksum`, `size`, and `bin` |
+
+Any other key goes to the backend as a [tool option](https://mise.jdx.dev/dev-tools/tool-options.html). For example, this stub installs the GitHub CLI from its releases:
+
+bin/gh
 
 toml
 
 ```
 #!/usr/bin/env -S mise tool-stub
-url = "https://example.com/releases/1.0.0/tool-linux-x64.tar.gz"
-```
-
-For platform-specific tarballs:
-
-toml
-
-```
-#!/usr/bin/env -S mise tool-stub
-[platforms.linux-x64]
-url = "https://example.com/releases/1.0.0/tool-linux-x64.tar.gz"
-
-[platforms.darwin-arm64]
-url = "https://example.com/releases/1.0.0/tool-macos-arm64.tar.gz"
-```
-
-### Platform-Specific Binary Paths [​](#platform-specific-binary-paths)
-
-Different platforms may have different binary structures or names. You can specify platform-specific `bin` fields when the binary path differs between platforms:
-
-toml
-
-```
-#!/usr/bin/env -S mise tool-stub
-# Global bin field used when platforms have the same structure
-bin = "bin/tool"
-
-[platforms.linux-x64]
-url = "https://example.com/tool-linux.tar.gz"
-# Uses global bin field: "bin/tool"
-
-[platforms.windows-x64]
-url = "https://example.com/tool-windows.zip"
-bin = "tool.exe"  # Platform-specific binary for Windows
-```
-
-The tool stub generator automatically detects when platforms have different binary paths and will generate platform-specific `bin` fields when needed, or use a global `bin` field when all platforms have the same binary structure.
-
-TIP
-
-tool stubs default to the HTTP backend if no `tool` field is specified and a `url` field is present. See the [HTTP backend documentation](https://mise.jdx.dev/dev-tools/backends/http.html) for full details on configuring HTTP-based tools.
-
-## Generating Tool Stubs (http) [​](#generating-tool-stubs-http)
-
-While you can manually create tool stubs with TOML configuration, mise provides a [`mise generate tool-stub`](https://mise.jdx.dev/cli/generate/tool-stub.html) command to automatically create stubs for HTTP-based tools.
-
-Incremental Building
-
-When using platform-specific URLs, the tool stub generator will append new platforms to existing stub files rather than overwriting them. This allows you to incrementally build cross-platform tool stubs by running the command multiple times with different platforms.
-
-### Basic Generation [​](#basic-generation)
-
-Generate a tool stub for a tool distributed via HTTP:
-
-bash
-
-```
-mise generate tool-stub ./bin/gh --url "https://github.com/cli/cli/releases/download/v2.336.0/gh_2.336.0_linux_amd64.tar.gz"
-```
-
-This will:
-
-- Download the archive to detect checksums (for security)
-- Extract it to auto-detect the binary path
-- Generate an executable stub with complete TOML configuration
-
-### Platform-Specific Generation [​](#platform-specific-generation)
-
-For tools with different URLs per platform, you can generate all platforms at once:
-
-bash
-
-```
-mise generate tool-stub ./bin/rg \
-  --platform-url linux-x64:https://github.com/BurntSushi/ripgrep/releases/download/14.0.3/ripgrep-14.0.3-x86_64-unknown-linux-musl.tar.gz \
-  --platform-url darwin-arm64:https://github.com/BurntSushi/ripgrep/releases/download/14.0.3/ripgrep-14.0.3-aarch64-apple-darwin.tar.gz
-```
-
-**Auto-Platform Detection**: If the URL contains platform information, you can omit the platform prefix and let mise auto-detect it:
-
-bash
-
-```
-# Auto-detect platform from URL (detects as 'macos-arm64')
-mise generate tool-stub ./bin/node \
-  --platform-url https://nodejs.org/dist/v22.17.1/node-v22.17.1-darwin-arm64.tar.gz
-
-# Auto-detect platform from URL (detects as 'linux-x64')
-mise generate tool-stub ./bin/node \
-  --platform-url https://github.com/BurntSushi/ripgrep/releases/download/14.0.3/ripgrep-14.0.3-x86_64-unknown-linux-musl.tar.gz
-```
-
-Or build them incrementally by adding platforms one at a time:
-
-bash
-
-```
-# Start with Linux support (explicit platform)
-mise generate tool-stub ./bin/rg \
-  --platform-url linux-x64:https://github.com/BurntSushi/ripgrep/releases/download/14.0.3/ripgrep-14.0.3-x86_64-unknown-linux-musl.tar.gz
-
-# Later, add macOS support using auto-detection (appends to existing file)
-mise generate tool-stub ./bin/rg \
-  --platform-url https://github.com/BurntSushi/ripgrep/releases/download/14.0.3/ripgrep-14.0.3-aarch64-apple-darwin.tar.gz
-
-# Add Windows support using auto-detection (appends to existing file)
-mise generate tool-stub ./bin/rg \
-  --platform-url https://github.com/BurntSushi/ripgrep/releases/download/14.0.3/ripgrep-14.0.3-x86_64-pc-windows-msvc.zip
-```
-
-The generator will preserve existing configuration and merge new platforms into the `[platforms]` table. If you specify a platform that already exists, its URL will be updated.
-
-### Generation Options [​](#generation-options)
-
-- `--version VERSION` - Specify tool version (defaults to "latest").
-- `--bin PATH` - Override auto-detected binary path
-- `--platform-url PLATFORM:URL` - Add platform-specific URL (can be used multiple times)
-- `--platform-url URL` - Add platform-specific URL with auto-detected platform from URL filename
-- `--platform-bin PLATFORM:PATH` - Set platform-specific binary path
-- `--skip-download` - Skip downloading for faster generation (no checksums or binary detection)
-
-### Supported Archive Formats [​](#supported-archive-formats)
-
-The generator automatically detects and extracts various archive formats:
-
-- `.tar.gz` / `.tgz` (gzip compressed tarballs)
-- `.tar.xz` / `.txz` (xz compressed tarballs)
-- `.tar.bz2` / `.tbz2` (bzip2 compressed tarballs)
-- `.tar.zst` / `.tzst` (zstd compressed tarballs)
-- `.zip` (zip archives)
-- `.7z` (7-zip archives, Windows only)
-
-### Generated Stub Example [​](#generated-stub-example)
-
-Running the generation command produces an executable stub like:
-
-bash
-
-```
-#!/usr/bin/env -S mise tool-stub
-
-version = "latest"
-bin = "bin/gh"
-url = "https://github.com/cli/cli/releases/download/v2.336.0/gh_2.336.0_linux_amd64.tar.gz"
-checksum = "blake3:a1b2c3d4e5f6..."
-size = 12345678
-```
-
-The generator automatically:
-
-- Calculates BLAKE3 checksums for integrity verification
-- Detects file sizes
-- Identifies the correct binary path within archives
-- Uses the output filename as the tool name
-
-## Examples [​](#examples)
-
-### Basic Node.js Stub [​](#basic-node-js-stub)
-
-bash
-
-```
-#!/usr/bin/env -S mise tool-stub
-# Node.js v20 tool stub
-
-tool = "node"
-version = "20.0.0"
-bin = "node"
-```
-
-### Python with Custom Binary Name [​](#python-with-custom-binary-name)
-
-bash
-
-```
-#!/usr/bin/env -S mise tool-stub
-# Python tool accessible as 'py'
-
-tool = "python"
-version = "3.11"
-bin = "python"
-```
-
-### GitHub Release Backend [​](#github-release-backend)
-
-bash
-
-```
-#!/usr/bin/env -S mise tool-stub
-# GitHub CLI tool
 
 tool = "github:cli/cli"
 version = "latest"
+bin = "gh"
 ```
 
-### HTTP Backend with Platform Support [​](#http-backend-with-platform-support)
+## Download from URLs [​](#http-stubs)
 
-bash
+A stub with download URLs and no `tool` field uses the [HTTP backend](https://mise.jdx.dev/dev-tools/backends/http.html). A top-level `url` applies on every platform, so use it only for an artifact that runs everywhere, such as a JAR or a script. For platform-specific binaries, give each platform a table. The URLs below are placeholders; [generate](#generating-tool-stubs-http) a stub to record real download metadata.
+
+bin/tool
+
+toml
 
 ```
 #!/usr/bin/env -S mise tool-stub
-# Custom HTTP tool with platform-specific downloads
 
 version = "1.0.0"
 
 [platforms.linux-x64]
 url = "https://releases.example.com/v{{version}}/tool-linux-x64.tar.gz"
 
-[platforms.darwin-arm64]
+[platforms.macos-arm64]
 url = "https://releases.example.com/v{{version}}/tool-macos-arm64.tar.gz"
 ```
 
-## Usage [​](#usage)
+With `version` left at `latest`, an HTTP stub installs whatever its URLs point to. To upgrade, change the URLs and regenerate the checksums.
 
-### Direct Execution [​](#direct-execution)
+### Executable paths [​](#platform-specific-binary-paths)
 
-Make the stub executable and run it directly:
+Set `bin` relative to the installed directory, after mise strips the archive's top-level directory. Set it per platform when layouts or file names differ:
 
-bash
+bin/tool
 
-```
-chmod +x ./bin/my-tool
-./bin/my-tool --version
-```
-
-### Via mise Command [​](#via-mise-command)
-
-Execute using the [`mise tool-stub`](https://mise.jdx.dev/cli/tool-stub.html) command—useful for testing if something isn't working right:
-
-bash
+toml
 
 ```
-mise tool-stub ./bin/my-tool --version
+#!/usr/bin/env -S mise tool-stub
+
+bin = "bin/tool" # used by platforms without their own bin
+
+[platforms.linux-x64]
+url = "https://example.com/tool-linux.tar.gz"
+
+[platforms.windows-x64]
+url = "https://example.com/tool-windows.zip"
+bin = "tool.exe"
 ```
 
-## Caching [​](#caching)
+The generator detects the executable in each archive and writes a single `bin` when every platform agrees, or per-platform `bin` fields when they differ.
 
-Tool stubs implement intelligent caching which reduces the overhead mise has when running stubs:
+## Generate a stub [​](#generating-tool-stubs-http)
 
-- Binary paths are cached based on stub file path and modification time
-- Cache is automatically invalidated when the stub file changes
-- Missing binaries trigger cache cleanup automatically
+[`mise generate tool-stub`](https://mise.jdx.dev/cli/generate/tool-stub.html) writes HTTP stubs. It downloads the artifact, records its checksum and size, finds the executable, and makes the file executable. Pass `--platform-url`, and mise detects the platform from the file name:
 
-Cached stubs have ~4ms of overhead.
-
-## Alternative: Creating Simple Stubs with `mise x` [​](#alternative-creating-simple-stubs-with-mise-x)
-
-For basic use cases, you can quickly create simple tool stubs using the [`mise x`](https://mise.jdx.dev/cli/exec.html) command as an alternative to writing TOML configuration manually:
-
-bash
+sh
 
 ```
-# Create bin directory
+mise generate tool-stub ./bin/rg \
+  --platform-url https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-x86_64-unknown-linux-musl.tar.gz
+```
+
+bin/rg
+
+toml
+
+```
+#!/usr/bin/env -S mise tool-stub
+
+[platforms.linux-x64]
+url = "https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-x86_64-unknown-linux-musl.tar.gz"
+checksum = "blake3:85bc9b662e1868a010691ae699ac4fb7c87f79fa9075a0efa14478164aafd4e7"
+size = 2265718 # 2.2 MiB
+```
+
+mise found `rg` in the archive, and because the stub is also named `rg`, it needed no `bin` line. A stub with another name gets `bin = "rg"`. Pass `--bin` when an archive holds several executables and mise picks the wrong one.
+
+Run the command again with another platform's URL to add it to the same stub:
+
+sh
+
+```
+mise generate tool-stub ./bin/rg \
+  --platform-url https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-aarch64-apple-darwin.tar.gz
+mise generate tool-stub ./bin/rg \
+  --platform-url https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-x86_64-pc-windows-msvc.zip
+```
+
+Re-running a platform replaces its entry, so review the diff before you commit. Prefix a URL with the platform, as in `linux-x64:https://...`, when its file name does not say which platform it is for.
+
+Pass `--url` instead only for an artifact that runs on every platform. See [`mise generate tool-stub`](https://mise.jdx.dev/cli/generate/tool-stub.html) for every flag.
+
+A checksum detects later changes to the artifact. It does not prove who published the first download, so take the URL from a source you trust.
+
+The generator reads `.tar.gz`, `.tgz`, `.tar.xz`, `.txz`, `.tar.bz2`, `.tbz2`, `.tar.zst`, `.tzst`, `.zip`, and `.7z` archives.
+
+### Checksums for other consumers [​](#checksums)
+
+Checksums are `blake3` by default. For consumers such as Bazel that need SHA-256, pass `--checksum-algorithm sha256`:
+
+sh
+
+```
+mise generate tool-stub ./bin/rg --checksum-algorithm sha256 \
+  --platform-url https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-x86_64-unknown-linux-musl.tar.gz
+```
+
+`--skip-download` writes a stub without downloading anything, so it has no checksum, size, or detected `bin`. Check the `bin` field, then run `mise generate tool-stub ./bin/rg --fetch` to fill in the missing checksums and sizes. `--fetch` uses the algorithm you pass with `--checksum-algorithm` and keeps existing checksums. `--checksum-algorithm` cannot be combined with `--lock` or `--skip-download`, which do not calculate checksums.
+
+## Stubs that install mise [​](#bootstrap)
+
+Add `--bootstrap` to write a bash script instead of a TOML file, for teammates who may not have mise:
+
+sh
+
+```
+mise generate tool-stub ./bin/rg --bootstrap \
+  --platform-url https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-x86_64-unknown-linux-musl.tar.gz
+```
+
+The script uses `mise` from `PATH` or `~/.local/bin/mise`. If neither exists, it installs mise into `~/.local/bin`, then runs the stub, which is embedded in the script as comments. `--bootstrap-version 2026.10.4` pins the mise version it installs.
+
+## Lock a stub [​](#locked-tool-stub)
+
+Locking a backend stub records a concrete version and the platform download metadata its backend provides, in the `mise.lock` of the nearest project config above the stub. Installs then use the recorded URLs, verify the recorded checksums, and work in locked mode (`--locked` or `MISE_LOCKED=1`). Stored URLs skip release discovery on later installs, but they do not remove a private download's authentication or every backend's verification requests.
+
+`mise generate tool-stub` writes only HTTP stubs, and `--lock` works on any existing stub, so write a backend stub by hand first:
+
+sh
+
+```
+mkdir -p bin
+cat > bin/node <<'STUB'
+#!/usr/bin/env -S mise tool-stub
+tool = "node"
+version = "24"
+STUB
+chmod +x bin/node
+
+# Resolve the version and record platform URLs and checksums in mise.lock
+mise generate tool-stub ./bin/node --lock
+```
+
+The stub keeps its version request (`24`), just as `mise.toml` does, and `mise.lock` records the resolved version for the lockfile's existing platforms, or the default platforms for a new lockfile. `--lock` fails when no project config is found above the stub.
+
+mise.lock
+
+toml
+
+```
+lockfile_version = 5
+tool-stubs = ["bin/node"]
+
+[[tools.node]]
+version = "24.21.0"
+backend = "core:node"
+specifiers = ["24"]
+# ...platform URLs and checksums
+```
+
+`tool-stubs` lists the stubs whose entries the lockfile holds, relative to the lockfile. No config declares those tools, so the list is how `mise lock` knows to keep their entries and refresh them with the rest of the lockfile. When a listed stub is deleted, or a reference now leads out of the project through a symlinked directory, `mise lock` removes it from the list and prunes its entry.
+
+A stub sets tool options, so `mise lock` reads the listed stubs only when the project's config is [trusted](https://mise.jdx.dev/security.html#configuration-trust). In [safe mode](https://mise.jdx.dev/security.html#safe-mode) it skips a listed stub that sets tool options (such as `url` or `install_env`) and leaves its entries as they are. `mise generate tool-stub --lock` asks for the same trust before it reads the stub, and in safe mode refuses a stub that sets tool options. References stay inside the git checkout that holds the lockfile.
+
+A stub finds its lockfile from where the stub file lives, not from the directory it runs in, and a symlinked stub, or one in a symlinked directory, is followed to its real location. `./bin/node` and a `~/.local/bin/node` symlink to it both use the project's `mise.lock` from any working directory. Local and environment configs (`mise.local.toml`, `mise.{env}.toml`) are not used, so a committed stub locks the same way on every machine. In locked mode, a stub without an entry for the current platform is rejected like any unlocked tool.
+
+### Bumping a locked version [​](#bumping-a-locked-version)
+
+Run `--lock` again to pick up a newer version; it resolves the stub's request from scratch. Pass `--version` to change the request itself:
+
+sh
+
+```
+mise generate tool-stub ./bin/node --lock --version 26
+```
+
+`mise lock --bump` also re-resolves the requests of the stubs listed in the lockfile.
+
+## Run a stub [​](#usage)
+
+Stubs written by `mise generate tool-stub` are already executable. Run `chmod +x` only on stubs you write by hand.
+
+Each run goes through mise, which caches the resolved executable until the stub changes. In a tight loop, run the script under `mise exec` and call the tool directly.
+
+To debug a stub, run it through [`mise tool-stub`](https://mise.jdx.dev/cli/tool-stub.html):
+
+sh
+
+```
+mise tool-stub ./bin/rg --version
+```
+
+A relative stub path is resolved from the directory you started in, because a shebang passes the stub's path relative to where you ran it. `MISE_CD` does not change that directory. A `-C`/`--cd` on the command line does:
+
+sh
+
+```
+mise -C ../other tool-stub ./bin/rg --version  # runs ../other/bin/rg
+```
+
+### On Windows [​](#on-windows)
+
+Windows cannot run a shebang script, so `mise generate tool-stub` also writes a `.cmd` launcher beside the stub. Run `.\bin\rg.cmd`, or `rg` when `bin` is on `PATH`, and Windows finds the launcher through `PATHEXT`.
+
+mise writes the launcher whenever the stub could run on Windows: when `os` includes Windows or is unset, and when the stub has a `[platforms.windows-*]` table or no platform tables. A stub limited to Linux and macOS gets no launcher, and neither does a stub whose name already ends in `.cmd`, `.bat` or `.exe`. The launcher is written on every platform, so a stub generated on Linux and committed to a repository still works for someone who clones it on Windows. If a stub stops supporting Windows, regenerating it removes the launcher. Only launchers mise generated are removed; a launcher you wrote is left alone.
+
+The extension-less stub stays as well, so Git Bash and Cygwin can run it through its shebang.
+
+## Stubs and mise prune [​](#pruning)
+
+Running a stub records it in `~/.local/state/mise/tracked-stubs`, the same way mise tracks config files it has used. [`mise prune`](https://mise.jdx.dev/cli/prune.html) keeps the tool versions that a tracked stub needs. A stub protects its tool only after it has run at least once on the machine, and once the stub file is deleted, its versions can be pruned again unless something else needs them.
+
+## A `mise exec` wrapper instead [​](#alternative-creating-simple-stubs-with-mise-x)
+
+For a simple case, a shell script that calls [`mise exec`](https://mise.jdx.dev/cli/exec.html) does the same job without TOML:
+
+sh
+
+```
 mkdir -p ./bin
-
-# Create a simple Node.js stub
-cat > ./bin/node << 'EOF'
+cat > ./bin/node <<'SCRIPT'
 #!/usr/bin/env bash
-exec mise x node@20 -- "$@"
-EOF
+exec mise exec node@24 -- node "$@"
+SCRIPT
 chmod +x ./bin/node
-
-# Create a Python stub with specific version
-cat > ./bin/python << 'EOF'
-#!/usr/bin/env bash
-exec mise x python@3.11 -- "$@"
-EOF
-chmod +x ./bin/python
 ```
 
-This approach is ideal for simple tool execution without the need for custom options, environment variables, or platform-specific settings. For more complex configurations, use the full TOML configuration format described above.
+`node@24` selects the version, and `node "$@"` names the executable and passes the caller's arguments along. These wrappers need bash and mise, and they record no download metadata; use a tool stub when you need platform URLs or lock data.
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/tool-stubs.md)
+
+Last updated:
+
+Pager
+
+[Previous pageTool aliases](https://mise.jdx.dev/dev-tools/aliases.html)
+
+[Next pageSelf-updating tools](https://mise.jdx.dev/dev-tools/self-updating-tools.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

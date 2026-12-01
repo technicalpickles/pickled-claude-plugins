@@ -1,281 +1,97 @@
----
-title: "GitLab Backend | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
+gitlab backend [​](#gitlab-backend)
 
-# GitLab Backend [​](#gitlab-backend)
-
-You may install GitLab release assets directly using the `gitlab` backend. This backend downloads release assets from GitLab repositories and is ideal for tools that distribute pre-built binaries through GitLab releases.
-
-The code for this is inside of the mise repository at [`./src/backend/gitlab.rs`](https://github.com/jdx/mise/blob/main/src/backend/gitlab.rs).
+The `gitlab` backend installs a tool from the files linked in a GitLab project's releases, on gitlab.com or a self-managed instance. It shares its implementation with the [github backend](https://mise.jdx.dev/dev-tools/backends/github.html) and accepts the same [tool options](https://mise.jdx.dev/dev-tools/backends/github.html#tool-options); this page covers what is different.
 
 ## Usage [​](#usage)
 
-The following installs the latest version of gitlab-runner from GitLab releases and sets it as the active version on PATH:
+List a project's versions:
 
 sh
 
 ```
-$ mise use -g gitlab:gitlab-org/gitlab-runner
-$ gitlab-runner --version
-gitlab-runner 16.8.0
+mise ls-remote gitlab:gitlab-org/gitlab-runner
 ```
 
-The version will be set in `~/.config/mise/config.toml` with the following format:
-
-toml
+GitLab Runner names its release links after the platform, such as `binary: Linux amd64`, not after the file. This configuration matches each platform's link by that name and names the downloaded executable:
 
 ```
-[tools]
-"gitlab:gitlab-org/gitlab-runner" = { version = "latest", asset_pattern = "gitlab-runner-linux-x64" }
+[tools."gitlab:gitlab-org/gitlab-runner"]
+version = "19.3.1"
+bin = "gitlab-runner"
+
+[tools."gitlab:gitlab-org/gitlab-runner".platforms]
+linux-x64 = { asset_pattern = "binary: Linux amd64" }
+macos-arm64 = { asset_pattern = "binary: macOS arm64" }
 ```
 
-## Tool Options [​](#tool-options)
-
-The following [tool-options](https://mise.jdx.dev/dev-tools/#tool-options) are available for the `gitlab` backend—these go in `[tools]` in `mise.toml`.
-
-### Asset Autodetection [​](#asset-autodetection)
-
-When no `asset_pattern` is specified, mise automatically selects the best asset for your platform. The system scores assets based on:
-
-- **OS compatibility** (linux, macos, windows)
-- **Architecture compatibility** (x64, arm64, x86, arm)
-- **Libc variant** (gnu or musl for Linux, msvc for Windows)
-- **Archive format preference** (tar.gz, zip, etc.)
-- **Build type** (avoids debug/test builds)
-
-For most tools, you can simply install without specifying patterns:
+Install it and run it:
 
 sh
 
 ```
-mise install gitlab:user/repo
+mise install
+mise exec -- gitlab-runner --version
 ```
 
-TIP
+This installs the executable; it does not register a runner or start a service. For another platform, look up the link names on the project's Releases page and add a `platforms` entry.
 
-The autodetection logic is implemented in [`src/backend/asset_detector.rs`](https://github.com/jdx/mise/blob/main/src/backend/asset_detector.rs), which is shared by both the GitHub and GitLab backends.
+## Differences from the github backend [​](#differences-from-the-github-backend)
 
-### `asset_pattern` [​](#asset-pattern)
+| Behavior | github | gitlab |
+| --- | --- | --- |
+| Name tested by `asset_pattern`, `matching`, `matching_regex` and autodetection | The asset's file name | The release link's display name, such as `binary: Linux amd64` |
+| Releases that `mise ls-remote` lists | Releases with assets, from up to three pages of 100 | Releases with at least one link, from the newest 100 only |
+| `latest` | The release GitHub marks as Latest | The newest listed release |
+| `prerelease` | Uses GitHub's prerelease flag | GitLab has no prerelease flag, so every release is listed; see [Prereleases](#prereleases) |
+| Checksums found automatically | The digest GitHub reports, or a checksum file in the release | A checksum file among the release links |
+| GitHub artifact attestations and SLSA provenance | Checked | Not available; pin artifacts with `checksum` or [mise.lock](https://mise.jdx.dev/dev-tools/mise-lock.html) |
+| Default `api_url` | `https://api.github.com` | `https://gitlab.com/api/v4` |
 
-Specifies the pattern to match against release asset names. This is useful when there are multiple assets for your OS/arch combination or when you need to override autodetection.
+### Link names [​](#link-names)
 
-toml
+Because mise matches release links by display name, write `asset_pattern` and `matching` against the names shown on the Releases page. mise names the downloaded file after the link too, so when a link's name has no file extension, set [`bin`](https://mise.jdx.dev/dev-tools/backends/github.html#bin) for a single binary, as in the example above, or [`format`](https://mise.jdx.dev/dev-tools/backends/github.html#format) for an archive.
 
-```
-[tools."gitlab:gitlab-org/gitlab-runner"]
-version = "latest"
-asset_pattern = "gitlab-runner-linux-x64"
-```
+### Version listing [​](#version-listing)
 
-### `version_prefix` [​](#version-prefix)
+mise reads only the newest 100 releases, so `mise ls-remote` and version prefixes do not see older ones. Set `MISE_LIST_ALL_VERSIONS=1` to list every release. An exact version, such as `@16.8.0`, installs even when it is not listed. mise lists only releases that have at least one link, never Git tags or GitLab's generated source archives.
 
-Specifies a custom version prefix for release tags. By default, mise handles the common `v` prefix (e.g., `v1.0.0`), but some repositories use different prefixes like `release-`, `version-`, or no prefix at all.
+### Prereleases [​](#prereleases)
 
-When `version_prefix` is configured, mise will:
+GitLab releases carry no prerelease flag, so `mise ls-remote` lists every release. `latest` and version prefixes still skip versions whose names look like prereleases, such as `2.0.0-rc1`. Set [`prerelease = true`](https://mise.jdx.dev/dev-tools/backends/github.html#prerelease) on the tool to include them.
 
-- Filter available versions with the prefix and strip it
-- Add the prefix when searching for releases
-- Try both prefixed and non-prefixed versions during installation
+## Authentication [​](#authentication)
 
-toml
+Public projects need no token. For a private project, a self-managed instance or rate limits, set `MISE_GITLAB_TOKEN` or another token source; see [GitHub, GitLab, and Forgejo tokens](https://mise.jdx.dev/dev-tools/github-tokens.html). Run `mise token gitlab` to see which token mise uses.
 
-```
-[tools]
-"gitlab:user/repo" = { version = "latest", version_prefix = "release-" }
-```
+## Self-managed GitLab [​](#self-managed-gitlab)
 
-**Examples:**
-
-- With `version_prefix = "release-"`:
-  - User specifies `1.0.0` → mise searches for `release-1.0.0` tag
-  - Available versions show as `1.0.0` (prefix stripped)
-- With `version_prefix = ""` (empty string):
-  - User specifies `1.0.0` → mise searches for `1.0.0` tag (no prefix)
-  - Useful for repositories that don't use any prefix
-
-### Platform-specific Asset Patterns [​](#platform-specific-asset-patterns)
-
-For different asset patterns per platform:
-
-toml
-
-```
-[tools."gitlab:gitlab-org/gitlab-runner"]
-version = "latest"
-
-[tools."gitlab:gitlab-org/gitlab-runner".platforms]
-linux-x64 = { asset_pattern = "gitlab-runner-linux-x64" }
-macos-arm64 = { asset_pattern = "gitlab-runner-macos-arm64" }
-```
-
-### `checksum` [​](#checksum)
-
-Verify the downloaded file with a checksum:
-
-toml
-
-```
-[tools."gitlab:owner/repo"]
-version = "1.0.0"
-asset_pattern = "tool-1.0.0-x64.tar.gz"
-checksum = "sha256:a1b2c3d4e5f6789..."
-```
-
-_Instead of specifying the checksum here, you can use [mise.lock](https://mise.jdx.dev/dev-tools/mise-lock.html) to manage checksums._
-
-### Platform-specific Checksums [​](#platform-specific-checksums)
-
-toml
-
-```
-[tools."gitlab:gitlab-org/gitlab-runner"]
-version = "latest"
-
-[tools."gitlab:gitlab-org/gitlab-runner".platforms]
-linux-x64 = { asset_pattern = "gitlab-runner-linux-x64", checksum = "sha256:a1b2c3d4e5f6789..." }
-macos-arm64 = { asset_pattern = "gitlab-runner-macos-arm64", checksum = "sha256:b2c3d4e5f6789..." }
-```
-
-### `size` [​](#size)
-
-Verify the downloaded asset size:
-
-toml
-
-```
-[tools]
-"gitlab:gitlab-org/gitlab-runner" = { version = "latest", size = "12345678" }
-```
-
-### Platform-specific Size [​](#platform-specific-size)
-
-You can specify different sizes for different platforms:
-
-toml
-
-```
-[tools."gitlab:gitlab-org/gitlab-runner"]
-version = "latest"
-
-[tools."gitlab:gitlab-org/gitlab-runner".platforms]
-linux-x64 = { size = "12345678" }
-macos-arm64 = { size = "9876543" }
-```
-
-### `strip_components` [​](#strip-components)
-
-Number of directory components to strip when extracting archives:
-
-toml
-
-```
-[tools]
-"gitlab:gitlab-org/gitlab-runner" = { version = "latest", strip_components = 1 }
-```
-
-INFO
-
-If `strip_components` is not explicitly set, mise will automatically detect when to apply `strip_components = 1`. This happens when the extracted archive contains exactly one directory at the root level and no files. This is common with tools like ripgrep that package their binaries in a versioned directory (e.g., `ripgrep-14.1.0-x86_64-unknown-linux-musl/rg`). The auto-detection ensures the binary is placed directly in the install path where mise expects it.
-
-### `bin` [​](#bin)
-
-Rename the downloaded binary to a specific name. This is useful when downloading single binaries that have platform-specific names:
-
-toml
-
-```
-[tools."gitlab:myorg/mytool"]
-version = "1.0.0"
-asset_pattern = "mytool-linux-x86_64"
-bin = "mytool"  # Rename from mytool-linux-x86_64 to mytool
-```
-
-INFO
-
-When downloading single binaries (not archives), mise automatically removes OS/arch suffixes from the filename. For example, `mytool-linux-x86_64` becomes `mytool` automatically. Use the `bin` option only when you need a specific custom name.
-
-### `rename_exe` [​](#rename-exe)
-
-Rename the executable after extraction from an archive. This is useful when the archive contains a binary with a platform-specific name that you want to rename:
-
-toml
-
-```
-[tools."gitlab:myorg/mytool"]
-version = "latest"
-asset_pattern = "mytool_linux.zip"
-rename_exe = "mytool"  # Rename the extracted binary to mytool
-```
-
-TIP
-
-Use `rename_exe` for archives where the binary inside has a different name than desired. Use `bin` for single binary downloads (non-archives).
-
-### `bin_path` [​](#bin-path)
-
-Specify the directory containing binaries within the extracted archive, or where to place the downloaded file. This supports templating with `{name}`, `{version}`, `{os}`, `{arch}`, and `{ext}`:
-
-toml
-
-```
-[tools."gitlab:gitlab-org/gitlab-runner"]
-version = "latest"
-bin_path = "{name}-{version}/bin" # expands to gitlab-runner-1.0.0/bin
-```
-
-**Binary path lookup order:**
-
-1. If `bin_path` is specified, use that directory
-2. If `bin_path` is not set, look for a `bin/` directory in the install path
-3. If the install path root contains an executable file, use the install path root
-4. If no `bin/` directory exists, search subdirectories for `bin/` directories
-5. If no `bin/` directories are found, searches immediate subdirectories for any executable files. If an executable is found directly within a subdirectory, that entire subdirectory is considered a binary path.
-6. If no executables are found, use the root of the extracted directory
-
-### `filter_bins` [​](#filter-bins)
-
-Comma-separated list of binaries to symlink into a filtered `.mise-bins` directory. This is useful when the tool comes with extra binaries that you do not want to expose on PATH.
-
-toml
-
-```
-[tools]
-"gitlab:myorg/mytool" = { version = "1.0.0", filter_bins = "mybin" }
-```
-
-When enabled:
-
-- A `.mise-bins` subdirectory is created with symlinks only to the specified binaries
-- Other binaries are not exposed on PATH
+Set `api_url` to your instance's API and provide a token for that host, for example with `MISE_GITLAB_ENTERPRISE_TOKEN`; see [self-managed hosts](https://mise.jdx.dev/dev-tools/github-tokens.html#github-enterprise). mise lists releases through that API and downloads each release link from the URL it names.
 
 ### `api_url` [​](#api-url)
 
-For self-hosted GitLab instances, specify the API URL:
-
-toml
+The base URL of the GitLab API. It defaults to `https://gitlab.com/api/v4`.
 
 ```
 [tools]
 "gitlab:myorg/mytool" = { version = "latest", api_url = "https://gitlab.mycompany.com/api/v4" }
 ```
 
-## Self-hosted GitLab [​](#self-hosted-gitlab)
+## Tool options [​](#tool-options)
 
-If you are using a self-hosted GitLab instance, set the `api_url` tool option and optionally the `MISE_GITLAB_ENTERPRISE_TOKEN` environment variable for authentication:
-
-sh
-
-```
-export MISE_GITLAB_ENTERPRISE_TOKEN="your-token"
-```
-
-## Supported GitLab Syntax [​](#supported-gitlab-syntax)
-
-- **GitLab shorthand for latest release version:** `gitlab:gitlab-org/gitlab-runner`
-- **GitLab shorthand for specific release version:** `gitlab:gitlab-org/gitlab-runner@16.8.0`
+The `gitlab` backend accepts the [github backend's tool options](https://mise.jdx.dev/dev-tools/backends/github.html#tool-options) for selecting assets, choosing versions, extracting files and verifying downloads, with the differences listed above. It rejects the GitHub-only options `github_attestations`, `slsa_signer_identity` and `slsa_signer_issuer`: the install fails with ``option `github_attestations` is not used by the gitlab backend``.
 
 ## Settings [​](#settings)
 
-No settings available.
+The [`gitlab` settings](https://mise.jdx.dev/configuration/settings.html#gitlab) choose the token mise sends; see [GitHub, GitLab, and Forgejo tokens](https://mise.jdx.dev/dev-tools/github-tokens.html).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/backends/gitlab.md)
+
+Last updated:
+
+Pager
+
+[Previous pagegithub](https://mise.jdx.dev/dev-tools/backends/github.html)
+
+[Next pagego](https://mise.jdx.dev/dev-tools/backends/go.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

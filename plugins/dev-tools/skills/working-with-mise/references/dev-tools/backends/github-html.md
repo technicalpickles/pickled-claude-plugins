@@ -1,51 +1,57 @@
----
-title: "GitHub Backend | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
+github backend [​](#github-backend)
 
-# GitHub Backend [​](#github-backend)
+The `github` backend installs a tool from the files attached to a GitHub repository's releases. mise picks the asset for your OS and architecture, verifies it, and extracts it. The [gitlab](https://mise.jdx.dev/dev-tools/backends/gitlab.html) and [forgejo](https://mise.jdx.dev/dev-tools/backends/forgejo.html) backends share this implementation and accept the options on this page.
 
-You may install GitHub release assets directly using the `github` backend. This backend downloads release assets from GitHub repositories and is ideal for tools that distribute pre-built binaries through GitHub releases.
-
-The code for this is inside of the mise repository at [`./src/backend/github.rs`](https://github.com/jdx/mise/blob/main/src/backend/github.rs).
+If the tool has a [registry](https://mise.jdx.dev/registry.html) shorthand, such as `ripgrep`, prefer it: the registry entry already names a backend and the options the tool needs. Use `github:owner/repo` for a tool without a shorthand, or to choose this backend yourself.
 
 ## Usage [​](#usage)
 
-The following installs the latest version of ripgrep from GitHub releases and sets it as the active version on PATH:
+Install ripgrep in the current project, then run it:
 
 sh
 
 ```
-$ mise use -g github:BurntSushi/ripgrep
-$ rg --version
-ripgrep 14.1.1
+mise use github:BurntSushi/ripgrep
+mise exec -- rg --version
 ```
 
-The version will be set in `~/.config/mise/config.toml` with the following format:
-
-toml
+This writes the following to `mise.toml`. Add `-g` to `mise use` for a global tool.
 
 ```
 [tools]
 "github:BurntSushi/ripgrep" = "latest"
 ```
 
-## Tool Options [​](#tool-options)
+List the available versions and pin one:
 
-The following [tool-options](https://mise.jdx.dev/dev-tools/#tool-options) are available for the `github` backend—these go in `[tools]` in `mise.toml`.
+sh
 
-### Asset Autodetection [​](#asset-autodetection)
+```
+mise ls-remote github:BurntSushi/ripgrep
+mise use github:BurntSushi/ripgrep@14.1.1
+```
 
-When no `asset_pattern` is specified, mise automatically selects the best asset for your platform. The system scores assets based on:
+A version is the release tag without its leading `v`; see [`version_prefix`](#version-prefix) for other tag formats.
 
-- **OS compatibility** (linux, macos, windows)
-- **Architecture compatibility** (x64, arm64, x86, arm)
-- **Libc variant** (gnu or musl for Linux, msvc for Windows)
-- **Archive format preference** (tar.gz, zip, etc.)
-- **Build type** (avoids debug/test builds)
+To pass [tool options](#tool-options) on the command line, append them in brackets. Quote the argument so the shell does not expand the brackets:
 
-For most tools, you can simply install without specifying patterns:
+sh
+
+```
+mise use 'github:oxc-project/oxc[matching=oxlint,rename_exe=oxlint]@apps_v1.69.0'
+```
+
+mise writes the options into the tool's entry in `mise.toml`. Public releases need no token. For private repositories, GitHub Enterprise Server or rate-limit errors, see [GitHub tokens](https://mise.jdx.dev/dev-tools/github-tokens.html).
+
+## How mise picks an asset [​](#asset-autodetection)
+
+For each install, mise downloads one release asset:
+
+1. If a [`url`](#platform-specific-urls) is set for the platform, mise downloads that URL and selects no asset.
+2. If [`asset_pattern`](#asset-pattern) is set, mise downloads the asset whose name matches it.
+3. Otherwise mise keeps the assets that pass [`matching`](#matching) and [`matching_regex`](#matching-regex), if set, and scores each one. The score rewards a match for your OS, CPU architecture and C library (glibc or musl on Linux, MSVC on Windows), archive formats it extracts well, and names that start with the repository name. It penalizes debug and test builds, checksum and signature files, and macOS `.app` bundles on other systems or with [`no_app`](#no-app). The highest score wins, and a tie goes to the shortest name.
+
+Most tools install without any option:
 
 sh
 
@@ -53,212 +59,474 @@ sh
 mise install github:user/repo
 ```
 
-TIP
+If mise picks the wrong asset, narrow the candidates with [`matching`](#matching) or name the asset with [`asset_pattern`](#asset-pattern). When nothing matches, the error lists the release's assets.
 
-The autodetection logic is implemented in [`src/backend/asset_detector.rs`](https://github.com/jdx/mise/blob/main/src/backend/asset_detector.rs), which is shared by both the GitHub and GitLab backends.
+mise then verifies the download. It checks the digest GitHub reports for the asset, or a checksum file published in the same release, and on public GitHub it checks [GitHub artifact attestations](#github-attestations) when the release has them. See [Verification](#verification).
 
-### `asset_pattern` [​](#asset-pattern)
+## Tool options [​](#tool-options)
 
-Specifies the pattern to match against release asset names. This is useful when there are multiple assets for your OS/arch combination or when you need to override autodetection.
+Set these options on the tool's entry in `[tools]`, or inline as `github:owner/repo[key=value]`. The `gitlab` and `forgejo` backends accept all of them except the GitHub-only verification options; the [gitlab](https://mise.jdx.dev/dev-tools/backends/gitlab.html#differences-from-the-github-backend) and [forgejo](https://mise.jdx.dev/dev-tools/backends/forgejo.html#differences-from-the-github-backend) pages list what behaves differently there. Options that every backend accepts, such as `postinstall` and `os`, are described in [tool options](https://mise.jdx.dev/dev-tools/tool-options.html). Any other option [fails the install](https://mise.jdx.dev/dev-tools/tool-options.html#unknown-options).
 
-toml
+| Option | Use it to |
+| --- | --- |
+| [`asset_pattern`](#asset-pattern) | Name the asset to download |
+| [`matching`](#matching), [`matching_regex`](#matching-regex) | Narrow the assets that autodetection chooses from |
+| [`no_app`](#no-app) | Prefer a command-line archive over a macOS `.app` bundle |
+| [`libc`](#libc) | Choose the glibc or musl build on Linux |
+| [`additional_asset_patterns`](#additional-asset-patterns) | Extract more archives from the same release into the install |
+| [`version_prefix`](#version-prefix) | Read versions from tags with a prefix other than `v` |
+| [`version_regex`](#version-regex) | List only the release tags that match a pattern |
+| [`prerelease`](#prerelease) | Include prereleases |
+| [`version_order`](#version-order) | Order versions by semantic version or publication date |
+| [`url`](#platform-specific-urls) | Download a URL instead of a release asset on one platform |
+| [`format`](#format) | Set the archive format |
+| [`strip_components`](#strip-components) | Remove leading directories when extracting |
+| [`bin_path`](#bin-path) | Name the directory that holds the executables |
+| [`bin`](#bin) | Name a single-file download |
+| [`rename_exe`](#rename-exe) | Rename executables extracted from an archive |
+| [`filter_bins`](#filter-bins) | Put only some executables on `PATH` |
+| [`checksum`](#checksum), [`size`](#size) | Pin the artifact's digest and size |
+| [`github_attestations`](#github-attestations) | Skip GitHub artifact attestation checks for one tool (GitHub only) |
+| [`slsa_signer_identity`, `slsa_signer_issuer`](#slsa-signer-identity-and-slsa-signer-issuer) | Verify SLSA provenance (GitHub only) |
+| [`api_url`](#api-url) | Use GitHub Enterprise Server or another forge host |
+
+### Selecting assets [​](#selecting-assets)
+
+#### `asset_pattern` [​](#asset-pattern)
+
+The name of the asset to download, with `*` matching any run of characters and `?` matching one character. The pattern must match the whole name, and when it matches several assets, mise picks the shortest name. It replaces autodetection, so a pattern that names one platform, as below, works only on that platform:
 
 ```
 [tools]
-"github:cli/cli" = { version = "latest", asset_pattern = "gh_*_linux_x64.tar.gz" }
+"github:cli/cli" = { version = "latest", asset_pattern = "gh_*_linux_amd64.tar.gz" }
 ```
 
-### `version_prefix` [​](#version-prefix)
+For a configuration that works everywhere, set the pattern [per platform](#per-platform-options) or use [`matching`](#matching). The pattern is a [template](#templates), so it can include the version, OS and architecture.
 
-Specifies a custom version prefix for release tags. By default, mise handles the common `v` prefix (e.g., `v1.0.0`), but some repositories use different prefixes like `release-`, `version-`, or no prefix at all.
+#### `matching` [​](#matching)
 
-When `version_prefix` is configured, mise will:
+Keeps only assets whose names contain this text, then lets autodetection pick your OS and architecture from what is left. Use it when a release ships several tools for each platform, such as `oxlint-*` and `oxfmt-*` archives: one configuration then works on every platform.
 
-- Filter available versions with the prefix and strip it
-- Add the prefix when searching for releases
-- Try both prefixed and non-prefixed versions during installation
+```
+[tools]
+"github:oxc-project/oxc" = { version = "apps_v1.69.0", matching = "oxlint", rename_exe = "oxlint" }
+```
 
-toml
+The test is a case-sensitive substring, so `matching = "tool"` also keeps `tool-extras-*` assets. Use [`matching_regex`](#matching-regex) with an anchor for an exact prefix. If no asset for your platform passes the filter, the install fails with an error that names the filter. When `asset_pattern` is also set, mise uses it and ignores `matching` and `matching_regex` without a warning. SLSA provenance lookups use the same filter, so each binary of a multi-binary release is verified against its own provenance file.
+
+#### `matching_regex` [​](#matching-regex)
+
+Like [`matching`](#matching), but the asset name must match a regular expression. The match is case-sensitive; start the expression with `(?i)` to ignore case. When both options are set, an asset must pass both. An invalid expression fails the install.
+
+```
+[tools]
+"github:oxc-project/oxc" = { version = "apps_v1.69.0", matching_regex = "^oxlint-", rename_exe = "oxlint" }
+```
+
+#### `no_app` [​](#no-app)
+
+On macOS, prefers a standalone archive over a `.app` bundle, such as an Xcode extension, during autodetection. mise already avoids `.app` bundles on other systems. It has no effect when `asset_pattern` is set.
+
+```
+[tools."github:nicklockwood/SwiftFormat"]
+version = "latest"
+rename_exe = "swiftformat"
+no_app = true # use swiftformat.zip, not SwiftFormat.for.Xcode.app.zip
+```
+
+#### `libc` [​](#libc)
+
+On Linux, autodetection prefers assets named for the host's C library (`gnu` or `glibc`, or `musl`), but takes one for the other libc when that is the best match. Set `libc` to choose for one tool:
+
+```
+[tools]
+"github:jdx/fnox" = { version = "latest", libc = "musl" }
+```
+
+Accepted values are `glibc` (or `gnu`) and `musl`. When set, mise refuses assets named for the other libc, keeps assets that name none, and the value overrides [`libc = "glibc"`](https://mise.jdx.dev/configuration/settings.html#libc) in settings. It cannot select glibc on a musl platform: an Alpine host, `libc = "musl"` in settings, or a `linux-*-musl` lockfile platform. It has no effect when `asset_pattern` or `url` is set.
+
+The value is recorded in the lockfile, so changing it resolves the tool again. Run `mise install --force` to switch a version that is already installed.
+
+#### `additional_asset_patterns` [​](#additional-asset-patterns)
+
+Downloads more archives from the same release and extracts them into the primary asset's install directory, in the order listed. Use it when a project splits one installation across a base archive and add-on archives. For example, Ollama's ROCm support for Linux on x64 is an archive laid over the normal Ollama archive:
+
+```
+[tools."github:ollama/ollama"]
+version = "latest"
+
+[tools."github:ollama/ollama".platforms]
+linux-x64 = {
+  additional_asset_patterns = ["ollama-linux-amd64-rocm.tar.zst"],
+}
+```
+
+Each pattern uses the same wildcards and [templates](#templates) as `asset_pattern`. If a pattern matches several assets, mise picks the shortest name, so make each pattern specific to one archive. The value is an array or a comma-separated string.
+
+The extra assets must be archives. mise extracts them without the primary asset's `strip_components`, `bin` and `rename_exe`, and a file in a later archive replaces the same path from an earlier one. `mise lock` records the URL and checksum of every extra archive, and `mise install --locked` fails when one is missing from the lockfile.
+
+### Choosing versions [​](#choosing-versions)
+
+#### `version_prefix` [​](#version-prefix)
+
+The text in front of the version in release tags. Without it, mise removes a leading `v` from each tag, and on GitHub it also removes a prefix that repeats the repository name, as in the tag `tectonic@0.15.0`. Set it when a repository uses another prefix:
 
 ```
 [tools]
 "github:user/repo" = { version = "latest", version_prefix = "release-" }
 ```
 
-**Examples:**
+With `version_prefix = "release-"`, mise lists only tags that start with `release-`, shows the tag `release-1.0.0` as `1.0.0`, and installs that tag for `mise use github:user/repo@1.0.0`. Set `version_prefix = ""` to keep tags exactly as published, including a leading `v`.
 
-- With `version_prefix = "release-"`:
-  - User specifies `1.0.0` → mise searches for `release-1.0.0` tag
-  - Available versions show as `1.0.0` (prefix stripped)
-- With `version_prefix = ""` (empty string):
-  - User specifies `1.0.0` → mise searches for `1.0.0` tag (no prefix)
-  - Useful for repositories that don't use any prefix
+#### `version_regex` [​](#version-regex)
 
-### Platform-specific Asset Patterns [​](#platform-specific-asset-patterns)
-
-For different asset patterns per platform:
-
-toml
-
-```
-[tools."github:cli/cli"]
-version = "latest"
-
-[tools."github:cli/cli".platforms]
-linux-x64 = { asset_pattern = "gh_*_linux_x64.tar.gz" }
-macos-arm64 = { asset_pattern = "gh_*_macOS_arm64.tar.gz" }
-```
-
-### `checksum` [​](#checksum)
-
-Verify the downloaded file with a checksum:
-
-toml
-
-```
-[tools."github:owner/repo"]
-version = "1.0.0"
-asset_pattern = "tool-1.0.0-x64.tar.gz"
-checksum = "sha256:a1b2c3d4e5f6789..."
-```
-
-_Instead of specifying the checksum here, you can use [mise.lock](https://mise.jdx.dev/dev-tools/mise-lock.html) to manage checksums._
-
-### Platform-specific Checksums [​](#platform-specific-checksums)
-
-toml
-
-```
-[tools."github:cli/cli"]
-version = "latest"
-
-[tools."github:cli/cli".platforms]
-linux-x64 = { asset_pattern = "gh_*_linux_x64.tar.gz", checksum = "sha256:a1b2c3d4e5f6789..." }
-macos-arm64 = { asset_pattern = "gh_*_macOS_arm64.tar.gz", checksum = "sha256:b2c3d4e5f6789..." }
-```
-
-### `size` [​](#size)
-
-Verify the downloaded asset size:
-
-toml
+A regular expression that a release tag must match to be listed. Use it when a repository publishes releases that are not versions of the tool, such as a release that only holds build data:
 
 ```
 [tools]
-"github:cli/cli" = { version = "latest", size = "12345678" }
+"github:owner/tool" = { version = "latest", prerelease = true, version_regex = '^(v\d+\.\d+\.\d+|nightly)$' }
 ```
 
-### `strip_components` [​](#strip-components)
+This lists the `v1.2.3` releases and the `nightly` prerelease and leaves out every other tag. The pattern can match anywhere in the tag, so anchor it with `^` and `$` to match the whole tag. It only filters: mise names each listed version as it would without it, so the tag `v1.2.3` is still listed as `1.2.3`. With `version_prefix` also set, a tag must start with the prefix and match the pattern. Installing never uses a tag the pattern leaves out, so in a repository with both `1.2.3` and `v1.2.3`, `version_regex = '^\d'` installs `1.2.3` from the `1.2.3` release.
 
-Number of directory components to strip when extracting archives:
+#### `prerelease` [​](#prerelease)
 
-toml
+By default, mise leaves releases that GitHub marks as prereleases out of `mise ls-remote`, `latest` and version prefixes. Set `prerelease = true` to include them:
+
+```
+[tools]
+"github:myorg/mytool" = { version = "latest", prerelease = true }
+```
+
+`latest` then resolves to the newest release, prereleases included, instead of the release GitHub marks as Latest, and a prefix such as `1.2` also matches prerelease tags under it. Use it for a repository whose active releases are all prereleases, or to follow release candidates. Draft releases are never listed.
+
+To include prereleases for every tool, set the [`prereleases`](https://mise.jdx.dev/configuration/settings.html#prereleases) setting (`MISE_PRERELEASES=1`). For a single listing, run `mise ls-remote --prerelease`.
+
+#### `version_order` [​](#version-order)
+
+By default, `mise ls-remote` lists releases oldest first, following GitHub's newest-first release order reversed, which usually, but not always, matches publication order. Set `version_order = "semver"` when a repository publishes backports after newer releases, so that the list and prefixes such as `1.2` follow semantic version order:
+
+```
+[tools]
+"github:owner/tool" = { version = "1.2", version_order = "semver" }
+```
+
+`latest` still resolves to the release GitHub or Forgejo marks as latest when there is one, except under `published_at` below. See [version ordering](https://mise.jdx.dev/dev-tools/versions.html#version-ordering).
+
+A stable release cut from an older commit can be listed before a prerelease published after it. Set `version_order = "published_at"` to sort by publication date, oldest to newest, so `latest` is the release published most recently, whatever its version number. It is meant for `prerelease = true`, to follow a repository's stable and alpha channels together:
+
+```
+[tools]
+"github:openai/codex" = { version = "latest", prerelease = true, version_prefix = "rust-v", version_order = "published_at" }
+```
+
+A release without a publication date sorts before every dated one.
+
+### Per-platform options [​](#per-platform-options)
+
+Set an option under `platforms.<os>-<arch>` to use it on that platform only. A platform value overrides the top-level one. The key uses mise's names, `linux`, `macos` or `windows` and `x64` or `arm64`; mise also accepts `darwin`, `amd64`, `x86_64` and `aarch64`.
+
+```
+[tools."github:cli/cli"]
+version = "2.100.0"
+
+[tools."github:cli/cli".platforms]
+linux-x64 = {
+  asset_pattern = "gh_*_linux_amd64.tar.gz",
+  checksum = "sha256:REPLACE_WITH_THE_64_HEX_DIGIT_DIGEST",
+}
+macos-arm64 = {
+  asset_pattern = "gh_*_macOS_arm64.zip",
+  checksum = "sha256:REPLACE_WITH_THE_64_HEX_DIGIT_DIGEST",
+}
+```
+
+These options can be set per platform: `asset_pattern`, `additional_asset_patterns`, `url`, `no_app`, `format`, `strip_components`, `bin_path`, `bin`, `rename_exe`, `filter_bins`, `checksum` and `size`. The other options apply to every platform.
+
+#### `url` [​](#platform-specific-urls)
+
+Set `platforms.<os>-<arch>.url` to download that URL instead of selecting a release asset. The URL is a [template](#templates):
+
+`{{ version }}` is the resolved version, even when you request `latest`.
+
+```
+[tools."github:owner/repo"]
+version = "latest"
+platforms.macos-arm64.url = "https://downloads.example.com/tool/{{ version }}/tool-macos-arm64.tar.gz"
+```
+
+Include any tag prefix, such as `v`, in the URL yourself. This backend ignores a top-level `url`, so set it under each platform. mise extracts the download but never builds it, so the URL must point to a prebuilt archive or binary. You can lay release assets over it with [`additional_asset_patterns`](#additional-asset-patterns). When every platform you support sets `url`, mise lists releases even if they have no assets; see [How versions are listed](#version-listing).
+
+### Extracting and naming executables [​](#extracting-and-naming-executables)
+
+mise refuses an archive that contains a symlink pointing outside the install directory, and a release asset whose name is not a plain file name.
+
+#### `format` [​](#format)
+
+The archive format, such as `tar.gz`, `tar.xz` or `zip`. Set it when an asset name has no extension or a misleading one; otherwise mise detects the format from the name. Use `raw` for a file that is not an archive.
+
+```
+[tools]
+"github:owner/repo" = { version = "1.0.0", asset_pattern = "tool-linux-x64", format = "tar.gz" }
+```
+
+#### `strip_components` [​](#strip-components)
+
+The number of leading directories to remove when extracting an archive:
 
 ```
 [tools]
 "github:cli/cli" = { version = "latest", strip_components = 1 }
 ```
 
-INFO
+When neither `strip_components` nor `bin_path` is set, mise removes one level by itself if the archive holds a single top-level directory and no files, as ripgrep's archives do (`ripgrep-14.1.1-x86_64-unknown-linux-musl/rg`).
 
-If `strip_components` is not explicitly set, mise will automatically detect when to apply `strip_components = 1`. This happens when the extracted archive contains exactly one directory at the root level and no files. This is common with tools like ripgrep that package their binaries in a versioned directory (e.g., `ripgrep-14.1.0-x86_64-unknown-linux-musl/rg`). The auto-detection ensures the binary is placed directly in the install path where mise expects it.
+#### `bin_path` [​](#bin-path)
 
-### `bin` [​](#bin)
+The directory, relative to the install directory, that holds the executables. Set it when mise does not find them. mise applies it after `strip_components`, and setting it turns off the automatic stripping. An absolute path, or one that contains `..`, is rejected.
 
-Rename the downloaded binary to a specific name. This is useful when downloading single binaries that have platform-specific names:
-
-toml
+For an archive laid out as `tool-1.0.0/bin/tool`, set `strip_components = 1` and `bin_path = "bin"`, as below, or keep the outer directory with `bin_path = "tool-{{ version }}/bin"`.
 
 ```
-[tools."github:docker/compose"]
-version = "2.29.1"
-bin = "docker-compose"  # Rename the downloaded binary to docker-compose
+[tools."github:cli/cli"]
+version = "latest"
+strip_components = 1
+bin_path = "bin" # after the archive's outer directory is removed
 ```
 
-INFO
+`bin_path` is a [template](#templates), for when the directory name includes the version, OS or architecture:
 
-When downloading single binaries (not archives), mise automatically removes OS/arch suffixes from the filename. For example, `docker-compose-linux-x86_64` becomes `docker-compose` automatically. Use the `bin` option only when you need a specific custom name.
+```
+[tools."github:pizlonator/fil-c"]
+version = "latest"
+# such as filc-0.681-linux-x86_64/build/bin
+strip_components = 0
+bin_path = 'filc-{{ version }}-{{ os() }}-{{ arch(x64="x86_64", arm64="aarch64") }}/build/bin'
+```
 
-### `rename_exe` [​](#rename-exe)
+When `bin_path` is not set, mise puts these directories on `PATH`, using the first rule that applies:
 
-Rename the executable after extraction from an archive. This is useful when the archive contains a binary with a platform-specific name that you want to rename:
+1. `bin/` in the install directory, if it exists.
+2. `Contents/MacOS` in the install directory, for a `.app` bundle whose outer directory was stripped.
+3. The install directory, if it directly contains an executable file.
+4. Every immediate subdirectory that qualifies: a `*.app` directory contributes its `Contents/MacOS`, and any other subdirectory contributes its `bin/`, or itself if it directly contains an executable.
+5. The install directory.
 
-toml
+When [`filter_bins`](#filter-bins) is set, only its `.mise-bins` directory goes on `PATH`.
+
+#### Naming the executable [​](#naming-the-executable)
+
+| Download | Option | Example |
+| --- | --- | --- |
+| A single binary file | [`bin`](#bin) | `bin = "mytool"` |
+| An archive with one executable | [`rename_exe`](#rename-exe) | `rename_exe = "yt-dlp"` |
+| An archive with several executables | `rename_exe` as a table | `rename_exe = { "ols-*" = "ols", "odinfmt-*" = "odinfmt" }` |
+
+#### `bin` [​](#bin)
+
+The name to give a downloaded single-file binary. It can include a directory, such as `bin/mytool`. mise already removes OS and architecture suffixes from single-binary downloads, so `docker-compose-linux-x86_64` installs as `docker-compose` with no option. Set `bin` only when you want another name:
+
+```
+[tools."github:owner/repo"]
+version = "1.0.0"
+bin = "mytool" # install the downloaded file as mytool
+```
+
+#### `rename_exe` [​](#rename-exe)
+
+Renames an executable after an archive is extracted. The string form renames the tool's main executable: the one named after the repository, else one whose name contains the repository name, else the first executable mise finds.
 
 ```
 [tools."github:yt-dlp/yt-dlp"]
 version = "latest"
 asset_pattern = "yt-dlp_linux.zip"
-rename_exe = "yt-dlp"  # Rename the extracted binary to yt-dlp
+rename_exe = "yt-dlp"
 ```
 
-TIP
-
-Use `rename_exe` for archives where the binary inside has a different name than desired. Use `bin` for single binary downloads (non-archives).
-
-### `bin_path` [​](#bin-path)
-
-Specify the directory containing binaries within the extracted archive, or where to place the downloaded file. This supports templating with `{name}`, `{version}`, `{os}`, `{arch}`, and `{ext}`:
-
-toml
+When an archive ships several executables that you want under plain names, use the table form. Each key is an exact file name or a glob, and each value is the new name:
 
 ```
-[tools."github:cli/cli"]
+[tools."github:DanielGavin/ols"]
 version = "latest"
-bin_path = "{name}-{version}/bin" # expands to cli-1.0.0/bin
+# the archive holds ols-x86_64-unknown-linux-gnu and odinfmt-x86_64-unknown-linux-gnu
+rename_exe = { "ols-*" = "ols", "odinfmt-*" = "odinfmt" }
 ```
 
-**Binary path lookup order:**
+mise warns about a key that matches nothing, and restores the executable bit that some archives, such as ZIP files, drop.
 
-1. If `bin_path` is specified, use that directory
-2. If `bin_path` is not set, look for a `bin/` directory in the install path
-3. If the install path root contains an executable file, use the install path root
-4. If no `bin/` directory exists, search subdirectories for `bin/` directories
-5. If no `bin/` directories are found, searches immediate subdirectories for any executable files. If an executable is found directly within a subdirectory, that entire subdirectory is considered a binary path.
-6. If no executables are found, use the root of the extracted directory
+#### `filter_bins` [​](#filter-bins)
 
-### `filter_bins` [​](#filter-bins)
-
-Comma-separated list of binaries to symlink into a filtered `.mise-bins` directory. This is useful when the tool comes with extra binaries that you do not want to expose on PATH.
-
-toml
+Puts only the named executables on `PATH`. mise links them into a `.mise-bins` directory inside the install and puts only that directory on `PATH`, so other executables in the archive, such as `pandoc-lua` and `pandoc-server`, stay hidden. The value is an array or a comma-separated string, and mise warns about a name it cannot find.
 
 ```
 [tools]
 "github:jgm/pandoc" = { version = "latest", filter_bins = "pandoc" }
+"github:owner/repo" = { version = "latest", filter_bins = ["tool", "helper"] }
 ```
 
-When enabled:
+On Windows, name the file with its extension (`filter_bins = "pandoc.exe"`). The entries in `.mise-bins` are copies there, so `mise x` and shims start the installed file instead, and it finds the DLLs and data beside it. A shell that finds the copy on `PATH` by itself, as with `mise activate`, still runs the copy. Each copy records which file it came from when it is installed, so if `mise x` still runs the copy, reinstall the tool with `mise install --force`.
 
-- A `.mise-bins` subdirectory is created with symlinks only to the specified binaries
-- Other binaries (like `pandoc-lua` or `pandoc-server`) are not exposed on PATH
+### Verification [​](#verification)
+
+When GitHub reports a digest for the asset, or the release publishes a checksum file that lists it, mise checks the download against it. mise reads lists written by `sha256sum`, `sha512sum` and `sha256sum --tag`, including entries that name the file by path (`./tool.tar.gz`). When a checksum file cannot be downloaded, or names the asset without a hash mise can read, the install fails unless another checksum file of the release lists the asset or the [`checksum`](#checksum) option pins it. When lockfiles are enabled, mise records the checksum in [mise.lock](https://mise.jdx.dev/dev-tools/mise-lock.html) and checks later installs against it. mise uses an md5 or sha1 list only when no list of the release gives a stronger hash, and then checks the download with it but records a sha256 or blake3 digest of the file in `mise.lock`. On public GitHub mise also checks GitHub artifact attestations. The options below pin values by hand, add SLSA provenance checks, or turn the attestation check off.
+
+#### `checksum` [​](#checksum)
+
+Usually you do not need this: [`mise lock`](https://mise.jdx.dev/dev-tools/mise-lock.html) records the URL and checksum for every platform. Set `checksum` to pin one artifact by hand, as `<algorithm>:<hash>` with an algorithm such as `sha256`, `sha512` or `blake3`. A checksum describes one version and one asset, so pin the version, and set it [per platform](#per-platform-options) when you support several:
+
+```
+[tools."github:owner/repo"]
+version = "1.0.0"
+asset_pattern = "tool-1.0.0-x64.tar.gz"
+checksum = "sha256:REPLACE_WITH_THE_64_HEX_DIGIT_DIGEST"
+```
+
+#### `size` [​](#size)
+
+The expected size of the asset in bytes. The install fails when the download has a different size. A size check catches truncated downloads, but it does not replace a checksum.
+
+```
+[tools]
+"github:owner/repo" = { version = "1.0.0", checksum = "sha256:REPLACE_WITH_THE_64_HEX_DIGIT_DIGEST", size = "12345678" }
+```
+
+#### `github_attestations` [​](#github-attestations)
+
+By default, mise checks GitHub artifact attestations when a release asset has them. Set `github_attestations = false` to skip that check for one tool while keeping it on for the others:
+
+```
+[tools]
+"github:myorg/mytool" = { version = "latest", github_attestations = false }
+```
+
+Use it as a temporary workaround when GitHub's attestation service or trusted root data makes installs fail. Checksums, and SLSA provenance when it is configured, are still checked. If `mise.lock` records `github-attestations` provenance for the tool, run `mise lock` again after setting this option: otherwise the install fails, because the lockfile requires a check the tool has turned off. The [`github.github_attestations`](https://mise.jdx.dev/configuration/settings.html#github.github_attestations) setting turns the check off for every tool. This option is GitHub only.
+
+An attestation that names a tag must name the tag of the release being installed: the release attestation GitHub makes for an immutable release always names one, and so does build provenance from a workflow run that a tag started. Without that check, an older release's asset and its attestation would pass for a newer version. Build provenance from a run on a branch names no tag and still counts.
+
+#### `slsa_signer_identity` and `slsa_signer_issuer` [​](#slsa-signer-identity-and-slsa-signer-issuer)
+
+To verify SLSA provenance published with a release, set the certificate identity and the OIDC issuer that you expect for the release workflow:
+
+```
+[tools."github:myorg/mytool"]
+version = "latest"
+slsa_signer_identity = "https://github.com/myorg/mytool/.github/workflows/release.yml@refs/tags/v{{ version }}"
+slsa_signer_issuer = "https://token.actions.githubusercontent.com"
+```
+
+The identity must match the workflow ref in the certificate exactly. It is a [template](#templates), so `{{ version }}` is the resolved version.
+
+The workflow run that made the provenance must also belong to the tool's repository (`myorg/mytool` here) or to the repository that holds the signing workflow. A reusable workflow such as `slsa-framework/slsa-github-generator` has the same identity in every repository that calls it, so the identity alone does not say whose release was signed. Provenance names the repository as it was when the release was built, so after a rename or transfer mise asks api.github.com whether the two names are the same repository. A [`url_replacements`](https://mise.jdx.dev/url-replacements.html) mirror for the API cannot confirm a rename.
+
+The provenance must also have been built from the tag of the release being installed. Without that check, a reusable workflow's provenance for an older release would pass for a newer one. A tool whose releases are built from a branch rather than a tag cannot be verified this way.
+
+With both options set, a release that has no SLSA provenance mise can verify for the asset, because it publishes none or the file is empty or unreadable, fails to install and to lock, unless GitHub artifact attestations verify it first. Without both options, mise skips SLSA provenance and uses the other checks. A lockfile entry that records a checksum and SLSA provenance installs without verifying again, unless [`locked_verify_provenance`](https://mise.jdx.dev/configuration/settings.html#locked_verify_provenance) is set; that setting also makes missing signer options an error. A lockfile entry that records a checksum but no provenance installs on the checksum alone, even with both options set, unless `locked_verify_provenance` or [paranoid mode](https://mise.jdx.dev/paranoid.html) for provenance is on. These options are GitHub only.
+
+### Templates [​](#templates)
+
+`asset_pattern`, `additional_asset_patterns`, `url`, `bin_path` and `slsa_signer_identity` are [Tera templates](https://mise.jdx.dev/templates.html). Write values in double braces:
+
+- `{{ version }}`: the resolved version, without the tag prefix
+- `{{ os() }}`: `linux`, `macos` or `windows`
+- `{{ arch() }}`: `x64` or `arm64`
+
+`os` and `arch` are functions, so include the parentheses. Each takes keyword arguments that rename a value, for a project that uses other names: `{{ os(macos="darwin") }}` or `{{ arch(x64="x86_64", arm64="aarch64") }}`. Use a single-quoted TOML string when the template contains double quotes, as in the `bin_path` example above.
+
+#### Single-brace placeholders deprecated [​](#single-brace-placeholders)
+
+Single-brace placeholders such as `{version}` and `{x86_64_arch}` are deprecated. mise warns about them and stops accepting them in 2027.3.0. Replace them as follows:
+
+| Deprecated | Replacement |
+| --- | --- |
+| `{version}` | `{{ version }}` |
+| `{os}` | `{{ os() }}` |
+| `{arch}` | `{{ arch() }}` |
+| `{darwin_os}` | `{{ os(macos="darwin") }}` |
+| `{amd64_arch}` | `{{ arch(x64="amd64") }}` |
+| `{x86_64_arch}` | `{{ arch(x64="x86_64", arm64="aarch64") }}` |
+| `{gnu_arch}` | `{{ arch(x64="x86_64") }}` |
+
+## Installing several tools from one release [​](#multiple-assets-from-the-same-release)
+
+If the assets make up one installation, such as a base archive and an add-on, use [`additional_asset_patterns`](#additional-asset-patterns). If they are separate tools, give each one a [tool alias](https://mise.jdx.dev/dev-tools/aliases.html) that points at the same repository, and select its asset with `matching`:
+
+```
+[tool_alias]
+oxlint = "github:oxc-project/oxc"
+oxfmt = "github:oxc-project/oxc"
+
+[tools.oxlint]
+version = "apps_v1.69.0"
+matching = "oxlint"
+rename_exe = "oxlint"
+
+[tools.oxfmt]
+version = "apps_v1.69.0"
+matching = "oxfmt"
+rename_exe = "oxfmt"
+```
+
+Each alias is a separate tool with its own version and install directory. If one binary's name is part of another's, use `matching_regex` with an anchor, such as `^oxlint-`, instead of `matching`.
+
+Two entries for the same `github:owner/repo` with different `matching` values do not work: mise treats them as one tool, uses the first entry's options, and never installs the other binary.
+
+## GitHub Enterprise Server [​](#self-hosted-github)
+
+Set `api_url` to your server's API, and provide a token for that host as described in [GitHub tokens](https://mise.jdx.dev/dev-tools/github-tokens.html#github-enterprise). mise lists releases, looks up assets and downloads them through that API. GitHub artifact attestations are not checked for a custom `api_url`, because GitHub Enterprise Server does not serve them.
 
 ### `api_url` [​](#api-url)
 
-For GitHub Enterprise or self-hosted GitHub instances, specify the API URL:
-
-toml
+The base URL of the API. It defaults to `https://api.github.com` here, `https://gitlab.com/api/v4` on the `gitlab` backend and `https://codeberg.org/api/v1` on the `forgejo` backend.
 
 ```
 [tools]
 "github:myorg/mytool" = { version = "latest", api_url = "https://github.mycompany.com/api/v3" }
 ```
 
-## Self-hosted GitHub [​](#self-hosted-github)
+## How versions are listed [​](#version-listing)
 
-If you are using a self-hosted GitHub instance, set the `api_url` tool option and optionally the `MISE_GITHUB_ENTERPRISE_TOKEN` environment variable for authentication:
+`mise ls-remote` lists the repository's releases that have at least one asset attached. mise installs from release assets and never from GitHub's generated source archives, so a release without assets has nothing to install. A release whose assets do not cover your platform is still listed, so the version list is the same on every machine and cross-platform lockfiles work. Draft releases are never listed, and prereleases only with [`prerelease`](#prerelease). [`version_prefix`](#version-prefix) and [`version_regex`](#version-regex) leave out tags that do not match them.
 
-sh
+If every platform you support sets [`url`](#platform-specific-urls), mise lists releases whether or not they have assets. A `url` for only some platforms also lists asset-less releases everywhere, and installing one of them on a platform without a `url` fails.
 
-```
-export MISE_GITHUB_ENTERPRISE_TOKEN="your-token"
-```
-
-## Supported GitHub Syntax [​](#supported-github-syntax)
-
-- **GitHub shorthand for latest release version:** `github:cli/cli`
-- **GitHub shorthand for specific release version:** `github:cli/cli@2.40.1`
+mise reads one page of 100 releases. It reads more, up to three pages, only while it has not found a stable release with assets. Set `MISE_LIST_ALL_VERSIONS=1` to read every page. For public repositories, mise reads release lists from [mise-versions](https://mise-versions.jdx.dev), and asks the GitHub API only if mise-versions fails to answer, unless [`use_versions_host`](https://mise.jdx.dev/configuration/settings.html#use_versions_host) is off. mise-versions serves the newest 1,000 releases of a repository; to list older ones, turn `use_versions_host` off.
 
 ## Settings [​](#settings)
 
-No settings available.
+The other settings in the `github` group choose and create tokens; see [GitHub, GitLab, and Forgejo tokens](https://mise.jdx.dev/dev-tools/github-tokens.html).
+
+Set these under `[settings]` in a config file, with [`mise settings set`](https://mise.jdx.dev/cli/settings/set.html), or with a setting's environment variable where it has one. See [which value wins](https://mise.jdx.dev/configuration/settings.html#which-value-wins) when a setting is set in more than one place.
+
+### `github.github_attestations`[Permalink to github.github\_attestations](#github.github_attestations)
+
+Verify GitHub artifact attestations for github backend tools.
+
+- Type: `boolean`
+- Default: `true`
+- Environment variable: `MISE_GITHUB_GITHUB_ATTESTATIONS`
+
+Attestations are checked only when this setting, the global [`github_attestations`](https://mise.jdx.dev/configuration/settings.html#github_attestations) setting and the tool's own `github_attestations` option are all `true`; set the option to `false` to skip one tool. Tools with a custom `api_url`, such as those on GitHub Enterprise Server, are not checked, because that API has no attestations endpoint.
+
+### `github.slsa`[Permalink to github.slsa](#github.slsa)
+
+Verify SLSA provenance for github backend tools that name a signer.
+
+- Type: `boolean`
+- Default: `true`
+- Environment variable: `MISE_GITHUB_SLSA`
+
+Provenance is checked only for tools that set [`slsa_signer_identity` and `slsa_signer_issuer`](https://mise.jdx.dev/dev-tools/backends/github.html#slsa-signer-identity-and-slsa-signer-issuer), and only while the global [`slsa`](https://mise.jdx.dev/configuration/settings.html#slsa) setting is `true`.
+
+Implementation: [`src/backend/github.rs`](https://github.com/jdx/mise/blob/main/src/backend/github.rs).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/backends/github.md)
+
+Last updated:
+
+Pager
+
+[Previous pagegem](https://mise.jdx.dev/dev-tools/backends/gem.html)
+
+[Next pagegitlab](https://mise.jdx.dev/dev-tools/backends/gitlab.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)
