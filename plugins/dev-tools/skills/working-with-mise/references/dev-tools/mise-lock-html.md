@@ -1,341 +1,522 @@
----
-title: "mise.lock Lockfile | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
+Lockfile (mise.lock) [​](#lockfile-mise-lock)
 
-# mise.lock Lockfile experimental [​](#mise-lock-lockfile)
+`mise.lock` records the exact versions that the requests in `mise.toml` resolved to, with download URLs and checksums where the backend provides them. Commit it next to `mise.toml` so every machine and CI job installs the same tools.
 
-`mise.lock` is a lockfile that pins exact versions and checksums of tools for reproducible environments. When enabled, mise will automatically maintain this file to ensure consistent tool versions across different machines and deployments.
+## Quick start [​](#overview)
 
-## Overview [​](#overview)
-
-The lockfile serves similar purposes to `package-lock.json` in npm or `Cargo.lock` in Rust:
-
-- **Reproducible builds**: Ensures everyone on your team uses exactly the same tool versions
-- **Security**: Verifies tool integrity with checksums when supported by the backend
-- **Version pinning**: Locks tools to specific versions while allowing flexibility in `mise.toml`
-- **Avoids API rate limits**: By storing download URLs, future installs use the lockfile and do not need to call GitHub (or other providers), avoiding rate limits and the need for `GITHUB_TOKEN` in most cases
-
-## Enabling Lockfiles [​](#enabling-lockfiles)
-
-Lockfiles are controlled by the `lockfile` setting:
+In a project with tools in `mise.toml`:
 
 sh
 
 ```
-# Enable lockfiles globally
-mise settings lockfile=true
+mise lock             # resolve the configured tools and write mise.lock
+mise install --locked # install exactly what mise.lock records
+```
 
-# Or set in mise.toml
+`mise lock` writes the lockfile without installing anything. Commit `mise.toml`, `mise.lock`, and the `.mise/locks/` directory if mise created one for [dependency graphs](#dependency-graphs). After pulling, teammates and CI run `mise install --locked`.
+
+To move a tool to the newest version its request allows:
+
+sh
+
+```
+mise lock --bump node
+mise install --locked
+```
+
+Review the lockfile diff and run the project's checks before committing. `mise.lock` covers tools, not your application's dependencies, so keep `package-lock.json`, `uv.lock` and similar files as well.
+
+A locked install is not an offline install. Private downloads, artifacts that are not cached yet, and verification checks can still need the network and [a token](https://mise.jdx.dev/dev-tools/github-tokens.html). The file format is described in the [mise.lock reference](https://mise.jdx.dev/dev-tools/mise-lock-reference.html).
+
+## Creating lockfiles [​](#enabling-lockfiles)
+
+Run [`mise lock`](https://mise.jdx.dev/cli/lock.html) to create a project lockfile. To have mise create and update one whenever it installs or upgrades tools, set [`lockfile`](https://mise.jdx.dev/configuration/settings.html#lockfile) in the project's `mise.toml`:
+
+mise.toml
+
+```
 [settings]
 lockfile = true
 ```
 
-## How It Works [​](#how-it-works)
+Set it in your global config instead (`mise settings lockfile=true`) to make that your default for every project.
 
-1. **Automatic Creation**: When you run `mise install` or `mise use`, mise updates `mise.lock` with the exact versions installed
-2. **Version Resolution**: If a `mise.lock` exists, mise will prefer locked versions over version ranges in `mise.toml`
-3. **Checksum Verification**: For supported backends, mise stores and verifies checksums of downloaded tools
+The setting has three states:
 
-## File Format [​](#file-format)
+- `true` in a config file: mise creates lockfiles and keeps them up to date.
+- Unset: mise keeps existing lockfiles up to date but does not create new ones. `MISE_LOCKFILE=1` behaves the same way; only `lockfile = true` in a config file turns on automatic creation.
+- `false`: lockfiles are off for that project. Combining it with `locked = true` is an error.
 
-`mise.lock` is a TOML file with a platform-based format that organizes asset information by platform:
+`mise lock` locks the tools of the current config root, including tools that tasks declare in `tools`, in inherited task templates and in included task files. It reads those definitions without running tasks, hooks or installers, so task tools can be locked before a task first runs. Global tools are locked only by `mise lock --global`; see [global lockfiles](#global-lockfiles).
 
-toml
+Tools listed only in `.tool-versions` are not locked. Move them to `mise.toml` first; [Migrating from asdf](https://mise.jdx.dev/dev-tools/comparison-to-asdf.html) shows how to convert the file.
 
-```
-# Example mise.lock
-[[tools.node]]
-version = "20.11.0"
-backend = "core:node"
+The [`lockfile_mode`](https://mise.jdx.dev/configuration/settings.html#lockfile_mode) setting chooses how automatic updates rewrite the file; see [complete lockfile generation](https://mise.jdx.dev/dev-tools/mise-lock-reference.html#complete-lockfile-generation).
 
-[tools.node.platforms.linux-x64]
-checksum = "sha256:a6c213b7a2c3b8b9c0aaf8d7f5b3a5c8d4e2f4a5b6c7d8e9f0a1b2c3d4e5f6a7"
-size = 23456789
-url = "https://nodejs.org/dist/v20.11.0/node-v20.11.0-linux-x64.tar.xz"
+## Which lockfile a tool uses [​](#which-lockfile-a-tool-uses)
 
-[[tools.python]]
-version = "3.11.7"
-backend = "core:python"
+Each config file writes to the lockfile beside it:
 
-[tools.python.platforms.linux-x64]
-checksum = "sha256:def456..."
-size = 12345678
+| Tool declared in | Lockfile | Commit it |
+| --- | --- | --- |
+| `mise.toml` | `mise.lock` | Yes |
+| `mise.<env>.toml`, such as `mise.test.toml` | `mise.<env>.lock` | Yes |
+| `mise.local.toml` | `mise.local.lock` | No; ignore it along with `mise.local.toml` |
+| `mise.<env>.local.toml` | `mise.<env>.local.lock` | No |
+| `~/.config/mise/config.toml` or `/etc/mise/config.toml` | `mise.lock` in the same directory, created by `mise lock --global` | Only if you keep that config in a repository |
+| A monorepo subproject's `mise.toml` with `[monorepo] lockfile = true` | The lockfile of the same name at the monorepo root | Yes |
+| An idiomatic version file such as `.nvmrc` | The lockfile of the nearest `mise.toml` whose directory contains it | Yes |
+| `.tool-versions` | None | |
 
-# Tool with backend-specific options
-[[tools.ripgrep]]
-version = "14.1.1"
-backend = "aqua:BurntSushi/ripgrep"
-options = { exe = "rg" }
+The rule follows the config file's location: `.config/mise.toml` uses `.config/mise.lock`, and the files in a `conf.d/` directory share one lockfile in its parent directory.
 
-[tools.ripgrep.platforms.linux-x64]
-checksum = "sha256:4cf9f2741e6c465ffdb7c26f38056a59e2a2544b51f7cc128ef28337eeae4d8e"
-size = 1234567
+### Environments [​](#environment-specific-lockfiles)
 
-# Environment-specific version (only used when MISE_ENV=test)
-[[tools.tiny]]
-version = "2.1.0"
-env = ["test"]
-```
+With `MISE_ENV=test`, `mise lock` writes `mise.lock` for the tools in `mise.toml` and `mise.test.lock` for the tools in `mise.test.toml`. An environment lockfile holds only the tools that its own config declares, so CI jobs that do not set `MISE_ENV` depend only on `mise.lock`. Bumping a tool in `mise.dev.lock` does not invalidate their caches. See [config environments](https://mise.jdx.dev/configuration/environments.html).
 
-### Platform Information [​](#platform-information)
+### Local lockfiles [​](#local-lockfiles)
 
-Each platform in a tool's `[tools.name.platforms]` section uses a key format like `"os-arch"` (e.g., `"linux-x64"`, `"macos-arm64"`) and can contain:
-
-- **`checksum`** (optional): SHA256 or Blake3 hash for integrity verification
-- **`size`** (optional): File size in bytes for download validation
-- **`url`** (optional): Original download URL for reference or re-downloading
-
-### Tool Entry Fields [​](#tool-entry-fields)
-
-Each tool entry (`[[tools.name]]`) can contain:
-
-- **`version`** (required): The exact version of the tool
-- **`backend`** (optional): The backend used to install the tool (e.g., `core:node`, `aqua:BurntSushi/ripgrep`)
-- **`options`** (optional): Backend-specific options that identify the artifact (e.g., `{exe = "rg", matching = "musl"}`)
-- **`env`** (optional): List of environment names this version applies to (e.g., `["test", "staging"]`)
-- **`platforms`** (optional): Platform-specific metadata (checksums, URLs, sizes)
-
-### Platform Keys [​](#platform-keys)
-
-The platform key format is generally `os-arch` but can be customized by backends:
-
-- **Standard format**: `linux-x64`, `macos-arm64`, `windows-x64`
-- **Backend-specific**: Some backends like Java may use more specific platform identifiers
-- **Tool-specific**: Backends like `ubi` may include additional tool-specific information in the platform key
-
-## Environment-Specific Versions [​](#environment-specific-versions)
-
-When using [environment-specific configuration files](https://mise.jdx.dev/configuration/environments.html) (e.g., `mise.test.toml`), tools from those files are tagged with an `env` field in the lockfile:
-
-toml
-
-```
-# mise.test.toml
-[tools]
-tiny = "2"
-```
-
-When you run `MISE_ENV=test mise use tiny@2`, the lockfile will include:
-
-toml
-
-```
-[[tools.tiny]]
-version = "2.1.0"
-env = ["test"]
-```
-
-**Resolution priority**: When resolving versions, mise checks in order:
-
-1. Entry with matching `env` for the current `MISE_ENV`
-2. Base entry (no `env` field)
-3. First available entry
-
-This allows different environments to use different tool versions while sharing the same lockfile.
-
-## Local Lockfiles [​](#local-lockfiles)
-
-Tools defined in `mise.local.toml` (which is typically gitignored) use a separate `mise.local.lock` file. This keeps local tool configurations separate from the committed lockfile.
+Tools in `mise.local.toml` go to `mise.local.lock`:
 
 sh
 
 ```
-# mise.local.toml tools go to mise.local.lock
-mise use --path mise.local.toml node@22
-
-# Regular mise.toml tools go to mise.lock
-mise use --path mise.toml node@20
+mise use --path mise.local.toml node@24   # locked in mise.local.lock
+mise use --path mise.toml node@22         # locked in mise.lock
 ```
 
-Use `mise lock --local` to update the local lockfile for all platforms:
+`mise lock --local` refreshes `mise.local.lock` instead of `mise.lock`:
 
 sh
 
 ```
 mise lock --local              # update mise.local.lock
-mise lock --local node python  # update specific tools in mise.local.lock
+mise lock --local node python  # update only these tools in mise.local.lock
 ```
 
-## Strict Lockfile Mode [​](#strict-lockfile-mode)
+If you ignore `mise.local.lock` in Git, also ignore its sidecar directory, `.mise/locks/mise.local/`.
 
-The `locked` setting enforces that all tools have pre-resolved URLs in the lockfile before installation. This prevents API calls to GitHub, aqua registry, etc., ensuring fully reproducible installations.
+### Global lockfiles [​](#global-lockfiles)
+
+A plain `mise lock` only locks the project's config root. `mise lock --global` locks the tools in your global config and the system config:
 
 sh
 
 ```
-# Enable strict mode
-mise settings locked=true
-
-# Or via environment variable
-MISE_LOCKED=1 mise install
+mise lock --global   # writes ~/.config/mise/mise.lock (and /etc/mise/mise.lock)
 ```
 
-When enabled, `mise install` will fail if a tool doesn't have a URL for the current platform in the lockfile. To fix this, first populate the lockfile with URLs:
+If `~/.config/mise/config.toml` is a symlink into a dotfiles repository, such as `~/dotfiles/mise.toml`, `mise lock` run inside the repository reports that there is nothing to lock, because mise treats the file as global config. Run `mise lock --global` from inside the repository to write `~/dotfiles/mise.lock`. From other directories mise reads and writes `~/.config/mise/mise.lock`, so also symlink that path to `~/dotfiles/mise.lock`. Sidecars follow the symlink target.
+
+mise updates the target of a symlinked lockfile and keeps the link. A link that leaves the lockfile's directory is only followed for global and system config, and for [trusted](https://mise.jdx.dev/security.html#configuration-trust) project config outside [safe mode](https://mise.jdx.dev/security.html#safe-mode). Otherwise the write fails, so a checkout cannot choose which of your files `mise lock` replaces.
+
+### Monorepos [​](#monorepos)
+
+In a [monorepo](https://mise.jdx.dev/tasks/monorepo.html) (`monorepo_root = true`), set `[monorepo] lockfile = true` to keep every subproject's tools in lockfiles at the root: tools from `packages/api/mise.toml` go to the root `mise.lock`, and environment and local variants go to root files such as `mise.ci.lock` and `mise.local.lock`.
+
+mise.toml
+
+```
+monorepo_root = true
+
+[monorepo]
+config_roots = ["packages/api", "packages/web"]
+lockfile = true
+```
+
+The next lock-aware command moves existing subproject lockfiles into the root lockfile. Root entries win on conflicts, entries found only in a subproject are kept, and the migrated subproject lockfiles and their sidecars are removed.
+
+While the setting is unset, mise keeps a lockfile next to each subproject's config. From mise 2026.12.0, monorepos that leave it unset and have `mise*.lock` files get a warning, and from 2027.6.0 the unset default is root lockfiles. Older mise versions do not understand root lockfiles for subproject tools, so a team that needs to support them can keep the old layout:
+
+mise.toml
+
+```
+[monorepo]
+lockfile = false
+```
+
+## Updating locked versions [​](#workflow)
+
+| Goal | Command |
+| --- | --- |
+| Change the request in `mise.toml` and install it | `mise use node@26` |
+| Install the newest version the request allows and update `mise.lock` | `mise upgrade node` |
+| Move `mise.lock` to the newest allowed version without installing | `mise lock --bump node` |
+| Lock an exact version without changing a prefix request | `mise lock node@24.11.0` |
+| Install the versions `mise.lock` records | `mise install --locked` |
+| Check that `mise.lock` is up to date, without changing it | `mise lock --check` |
+
+### Previewing changes [​](#previewing-changes)
+
+`mise lock --dry-run` resolves everything a real `mise lock` would and prints what it would write to each platform entry, without touching `mise.lock`:
 
 sh
 
 ```
-mise lock                    # generate URLs for all platforms
-mise lock --platform linux-x64,macos-arm64  # or specific platforms
+# mise.lock has jq 1.7.1 for linux-x64 without a checksum; yq was just added
+mise lock --dry-run --platform linux-x64,macos-arm64
 ```
 
-This is useful for CI environments where you want to guarantee reproducible builds without any external API dependencies.
+text
 
-## Workflow [​](#workflow)
+```
+→ Dry run - would update:
+  ~ jq@1.7.1 for linux-x64 (checksum filled)
+  + jq@1.7.1 for macos-arm64 (new platform)
+  + yq@4.44.1 for linux-x64 (new entry)
+  + yq@4.44.1 for macos-arm64 (new entry)
+→ 4 of 4 platform entries would change
+```
 
-### Initial Setup [​](#initial-setup)
+An entry can also show `version change from <old version>`, other fields that would be filled or changed (`url changed`), or `unchanged`. A dry run fails when the real run would, for example when a version cannot be resolved.
+
+### Bumping locked versions [​](#bumping-locked-versions)
+
+`mise lock --bump` re-resolves version requests such as `latest`, `lts` or a prefix like `"24"` and writes the newest matching versions to the lockfile. It does not install anything or change `mise.toml`. Exact pins resolve to themselves and stay as they are; use [`mise upgrade --bump`](https://mise.jdx.dev/cli/upgrade.html) to rewrite pins in `mise.toml`.
 
 sh
 
 ```
-# Create the lockfile
-touch mise.lock
-
-# Install tools (this will populate the lockfile)
-mise install
+# mise.toml has node = "24", locked at 24.10.0, and 24.11.0 is out
+mise lock --bump             # mise.lock now has 24.11.0; mise.toml still says "24"
+mise lock --bump node        # bump only node
+mise lock --bump --dry-run   # show what would change without writing
 ```
 
-### Daily Usage [​](#daily-usage)
+For automated updates, run it on a schedule and open a pull request when the lockfile changes. `--json` prints one object per tool whose locked version changed, with `name`, `backend`, `lockfile`, `old_versions` and `new_versions`, and suppresses the other output. Checksum and URL refreshes for unchanged versions are not reported, and a tool removed from the config has an empty `new_versions`. See [`mise lock`](https://mise.jdx.dev/cli/lock.html) for details.
 
 sh
 
 ```
-# Install exact versions from lockfile
-mise install
-
-# Update tools and lockfile
-mise upgrade
+mise lock --bump --dry-run --json
 ```
 
-### Updating Versions [​](#updating-versions)
+json
 
-When you want to update tool versions:
+```
+[
+  {
+    "name": "node",
+    "backend": "core:node",
+    "lockfile": "~/src/myproj/mise.lock",
+    "old_versions": ["24.10.0"],
+    "new_versions": ["24.11.0"]
+  }
+]
+```
+
+If the job runs on branches you do not control, such as a bot that bumps `mise.lock` on pull requests, set `MISE_SAFE=1` so the project's config cannot run code. [Safe mode](https://mise.jdx.dev/security.html#safe-mode) refuses tasks, template `exec()` and plugin installs, and skips hooks and `_.source` scripts, while version resolution over HTTP keeps working:
 
 sh
 
 ```
-# Update tool version in mise.toml
-mise use node@24
-
-# This will update both the installation and mise.lock
+MISE_SAFE=1 mise lock --bump --json
 ```
 
-## Backend Support [​](#backend-support)
+### Pinning a locked version [​](#pinning-a-locked-version)
 
-Backend support for lockfile features varies:
-
-- ✅ **Full support** (version + checksum + size + URL): `aqua`, `http`, `github`, `gitlab`
-- ⚠️ **Partial support** (version + checksum + size): `ubi`
-- 📝 **Basic support** (version + checksum): `core` (some tools)
-- 📝 **Version only**: `asdf`, `npm`, `cargo`, `pipx`
-- 📝 **Planned**: More backends will add full asset tracking support over time
-
-## Best Practices [​](#best-practices)
-
-### Version Control [​](#version-control)
+To lock a specific version while `mise.toml` keeps a prefix or `latest`:
 
 sh
 
 ```
-# Always commit the lockfile
-git add mise.lock
-git commit -m "Update tool versions"
+# mise.toml has node = "latest" or node = "24"
+mise upgrade node@24.11.0   # installs 24.11.0 and updates mise.lock
+mise lock node@24.11.0      # updates mise.lock without installing
 ```
 
-### Team Workflow [​](#team-workflow)
+If the version falls outside the configured request, mise also rewrites the request at the same precision. With `node = "22"`, `mise upgrade node@24.11.0` changes `mise.toml` to `node = "24"` and locks `24.11.0`.
 
-1. **Team Lead**: Updates `mise.toml` with new version ranges
-2. **Team Lead**: Runs `mise install` to update `mise.lock`
-3. **Team Lead**: Commits both files
-4. **Team Members**: Pull changes and run `mise install` to get exact versions
+### Command behavior [​](#command-behavior-with-lockfiles)
 
-### CI/CD [​](#ci-cd)
+These commands update an existing lockfile. Whether they create a new one depends on the [`lockfile` setting](#enabling-lockfiles).
 
-yaml
+| Command | Installs | Updates `mise.toml` | Updates `mise.lock` |
+| --- | --- | --- | --- |
+| `mise use node@24` | Yes | Yes (sets `node = "24"`) | Yes |
+| `mise install` | Yes | No | Yes |
+| `mise install node` | Yes | No | Yes (node's configured version) |
+| `mise install node@24.11.0` | Yes | No | No (a one-off install outside the config) |
+| `mise upgrade` | Yes | No | Yes |
+| `mise upgrade node` | Yes | No | Yes (newest version within the request) |
+| `mise upgrade node@24.11.0` | Yes | Only if the version is outside the request | Yes |
+| `mise upgrade --bump` | Yes | Yes (raises the request to match) | Yes |
+| `mise lock` | No | No | Yes (all configured tools) |
+| `mise lock --bump` | No | No | Yes (newest versions within the requests) |
+| `mise lock node@24.11.0` | No | Only if the version is outside the request | Yes |
+
+### Switching to a new registry backend [​](#registry-backend-changes)
+
+The registry sometimes moves a tool to a different backend, for example from `github:jdx/communique` to `packslip:github.com/jdx/communique`. A tool configured by its short name keeps the backend recorded in `mise.lock`, even when `mise lock --bump` or `mise upgrade` picks a newer version, so a registry update never changes where a locked tool installs from. `mise install` and `mise lock` warn when this happens:
+
+text
 
 ```
-# Example GitHub Actions
-- name: Install tools
-  run: |
-    mise install  # Uses exact versions from mise.lock
-
-- name: Cache lockfile
-  uses: actions/cache@v3
-  with:
-    key: mise-lock-${{ hashFiles('mise.lock') }}
+mise WARN  communique is locked to github:jdx/communique, but the registry now installs it from packslip:github.com/jdx/communique. Run `mise backends switch communique` to switch.
 ```
 
-## Troubleshooting [​](#troubleshooting)
+This applies once the project is [trusted](https://mise.jdx.dev/security.html#configuration-trust). Until then mise ignores a lock entry whose backend is not the one the registry selects, including one the registry still lists as a fallback, and warns that the entry needs trust.
 
-### Regenerating Checksums [​](#regenerating-checksums)
-
-If checksums become invalid or you need to regenerate them:
+[`mise backends switch`](https://mise.jdx.dev/cli/backends/switch.html) moves the lock entries to the registry's backend at the same versions, records the new backend's checksums and URLs, and reinstalls installed versions from it:
 
 sh
 
 ```
-# Remove all tools and reinstall
-mise uninstall --all
-mise install
+mise backends switch communique   # switch one tool
+mise backends switch --dry-run    # list every locked tool with a newer backend
 ```
 
-### Lockfile Conflicts [​](#lockfile-conflicts)
+## Strict lockfile mode [​](#strict-lockfile-mode)
 
-When merging branches with different lockfiles:
+`mise install --locked` fails instead of resolving a version when the lockfile has no matching entry, which catches an incomplete lockfile in CI:
 
-1. Resolve conflicts in `mise.lock`
-2. Run `mise install` to verify everything works
-3. Commit the resolved lockfile
+sh
 
-### Disabling for Specific Projects [​](#disabling-for-specific-projects)
+```
+mise install --locked
+MISE_LOCKED=1 mise install   # the same, set through the environment
+```
+
+For backends that record download URLs, the entry also needs a URL for the current platform. For the backends that record no URL, the locked version is enough; [backend support](#backend-support) lists both groups. npm and PyPI tools in a format version 2 or newer lockfile also need their [dependency graph](#dependency-graphs).
+
+Each of those URLs also needs a checksum, or mise fails before downloading, naming the tool, platform and URL. `mise lock` records the missing checksums, downloading and hashing an artifact when its release publishes none. When the release declares a checksum file, such as one an `aqua:` recipe names, and that file cannot be downloaded or does not list the artifact, `mise lock` in generate mode fails for that platform instead of hashing the download, as `mise install` would refuse it, unless mise verified a signature or attestation for the artifact. Merge mode carries on without adding a checksum. A hand-written entry, or one from [`lockfile_mode = "merge"`](https://mise.jdx.dev/configuration/settings.html#lockfile_mode), can lack one; merge mode does not require it. Set [`locked_require_checksum`](https://mise.jdx.dev/configuration/settings.html#locked_require_checksum) to `false` to install such entries anyway:
+
+sh
+
+```
+MISE_LOCKED_REQUIRE_CHECKSUM=0 mise install --locked
+```
+
+To make locked mode your personal default, set [`locked = true`](https://mise.jdx.dev/configuration/settings.html#locked) in your global config. Locked mode reads the lockfile, so it fails when `lockfile = false`.
+
+### Locking selected scopes [​](#locking-selected-scopes)
+
+By default, `--locked`, `MISE_LOCKED=1` and `locked = true` apply to tools from project, user-global and system config. Use [`locked_scopes`](https://mise.jdx.dev/configuration/settings.html#locked_scopes) to exclude config scopes that intentionally contain rolling or distribution-managed tools:
+
+\~/.config/mise/config.toml
+
+```
+[settings]
+locked = true
+locked_scopes = ["project"]
+```
+
+Valid scopes are `project`, `global` and `system`. Tools given on the command line or in environment variables stay locked, because they do not belong to a config scope. Excluding a scope relaxes locked mode for that scope; mise still uses an existing lockfile there. If global tools should be locked and are missing from the lockfile, run `mise lock --global`. `locked_scopes` is global-only, so a project cannot weaken your locked-mode policy.
+
+### Locking one configuration root [​](#locking-one-configuration-root)
+
+To require lock entries only for the tools of one config root, set `tool_config.locked` instead:
+
+mise.toml
+
+```
+[tool_config]
+locked = true
+
+[tools]
+node = "24"
+```
+
+The policy covers the tools declared by every config in that root, such as `mise.toml` and `mise.local.toml`, each checked against its own lockfile. Tools inherited from the global config or a parent config root keep their own policy. The policy applies even when `locked_scopes` excludes its scope.
+
+As in locked mode, installing or running tools does not update that root's lockfiles: run `mise lock` to record new versions or platforms and prune entries of removed tools, or `mise upgrade` to move to newer versions. A lockfile shared by several config roots, such as a monorepo lockfile, is left alone only when every root that writes it sets `tool_config.locked`; otherwise installs still update it, but do not record new versions that a locked root pins.
+
+### Preparing platform entries [​](#preparing-platform-entries)
+
+For backends that record URLs, add entries for every platform that installs the tools:
+
+sh
+
+```
+mise lock                                    # refresh the platforms already in the file
+mise lock --platform linux-x64,macos-arm64   # add or refresh specific platforms
+```
+
+Without `--platform`, `mise lock` uses [`lockfile_platforms`](https://mise.jdx.dev/configuration/settings.html#lockfile_platforms) plus the current platform when that setting is set. Otherwise it refreshes the platforms already in the lockfile, or writes the common platforms for a new lockfile. [Locked tool stubs](https://mise.jdx.dev/dev-tools/tool-stubs.html#locked-tool-stub) follow the same rules, using their project's `mise.lock`.
+
+## Lockfiles in CI and Docker [​](#ci-cd)
+
+Commit `mise.lock` for CI jobs and Docker builds. Besides installing the same versions everywhere, it saves each run from looking up versions. Without a lockfile, a request such as `node = "24"` or `latest` needs the tool's list of available versions, fetched from the [versions host](https://mise.jdx.dev/configuration/settings.html#use_versions_host) or the tool's upstream source. A fresh runner or Docker layer has no cached lists, so every tool costs at least one request before anything downloads. A restored cache helps only briefly: `mise install` fetches a list again once it is older than [`fetch_remote_versions_cache`](https://mise.jdx.dev/configuration/settings.html#fetch_remote_versions_cache) (1 hour by default). When a tool has a matching lockfile entry, mise takes the version from it and skips the lookup.
+
+Lock every platform that runs the tools, from CI runners to developer machines and Docker images:
+
+sh
+
+```
+mise lock --platform linux-x64,linux-arm64,macos-arm64
+```
+
+Commit `mise.lock`, and `.mise/locks/` if mise created it for [dependency graphs](#dependency-graphs). Then install with:
+
+sh
+
+```
+mise install --locked
+```
+
+`jdx/mise-action` adds `--locked` itself when the repository has a `mise.lock`. In a Dockerfile, copy `mise.lock` with `mise.toml` before `mise install`, and `.mise/locks/` too if the lockfile records dependency graphs; see [Docker](https://mise.jdx.dev/mise-cookbook/docker.html#installing-project-tools).
+
+See [Continuous integration](https://mise.jdx.dev/continuous-integration.html) for complete workflows.
+
+### Checking the lockfile [​](#checking-the-lockfile)
+
+`mise lock --check` fails when `mise.lock` is behind `mise.toml`, so a pull request that changes one without the other fails in CI instead of at install time. It reads only the lockfile: it runs in [offline](https://mise.jdx.dev/configuration/settings.html#offline) mode and writes nothing. For every configured tool, including the tools tasks declare and the [tool stubs](https://mise.jdx.dev/dev-tools/tool-stubs.html) the lockfile lists, on each platform `mise lock` would lock, it reports what `mise install --locked` would reject:
+
+- a request with no matching locked version, such as `node = "26"` while `mise.lock` still holds 24.11.0 (an update bot that bumps only `mise.toml`)
+- a platform entry without a download URL, with a malformed checksum, without the extra artifacts a GitHub tool's `additional_asset_patterns` download, or without a checksum when [`locked_require_checksum`](https://mise.jdx.dev/configuration/settings.html#locked_require_checksum) applies
+- a [dependency graph](#dependency-graphs) that a locked install needs and the lockfile does not record, or a sidecar that is missing, was edited, or does not describe the locked package
+
+sh
+
+```
+mise lock --check
+```
+
+text
+
+```
+✗ ~/src/app/mise.lock has 2 problems
+  yq@4.44.1 for linux-x64: none
+  yq@4.44.1 for macos-arm64: checksum only
+mise ERROR ~/src/app/mise.lock would fail a locked install:
+  - jq@1.6 is not in the lockfile
+  - No lockfile checksum found for yq@4.44.1 on platform linux-x64 (https://github.com/mikefarah/yq/releases/download/v4.44.1/yq_linux_amd64) (--locked mode)
+hint: run `mise lock` to update the lockfile
+```
+
+Each platform entry also shows the [provenance](#provenance-and-security) type recorded when the lockfile was generated (`minisign`, `cosign`, `slsa` or `github-attestations`), `checksum only`, or `none`. That is what `mise lock` verified, not what every install repeats: when an entry records both a checksum and provenance, a locked install may check only the checksum unless [`locked_verify_provenance`](https://mise.jdx.dev/configuration/settings.html#locked_verify_provenance) is set. This is informational; the check does not fail on it.
+
+The platforms are chosen as in [Preparing platform entries](#preparing-platform-entries); pass `--platform` to choose others. Each platform is checked against the entry a locked install there would use, so a tool that locks one entry per Linux distro, such as `core:swift`, is checked per distro, and a tool with a per-platform `asset_pattern` is checked against the entry locked for that platform even when the current platform has none. The Python that a `pipx` tool selects is checked with it.
+
+A platform the tool has no build for passes when `mise lock` listed it in the entry's [`unsupported_platforms`](https://mise.jdx.dev/dev-tools/mise-lock-reference.html#tool-entry-fields) and you did not name it with `--platform` or `lockfile_platforms`. A named one fails with `has no build for platform`; set the tool's `os` option to the platforms it supports to skip the others. A platform missing from an entry for any other reason, such as a failed download during `mise lock`, fails the check.
+
+Like a locked install, the check enforces only the scopes in [`locked_scopes`](https://mise.jdx.dev/configuration/settings.html#locked_scopes) and the tools under `tool_config.locked`, and never the global override config. `--json` prints one object per platform entry with its `provenance` and `problems`, and still exits non-zero when there are any problems.
+
+Remote [task includes](https://mise.jdx.dev/tasks/task-discovery.html#remote-git-includes) (`git::`, `oci::` and `zip::`) are skipped with a warning, because fetching them is a network request, so the tools their tasks declare are not checked. A remote config [include](https://mise.jdx.dev/configuration.html#include) is read from its cached copy, and the check fails when it was never fetched. Naming a tool that is not configured fails, as it does for `mise lock`.
+
+## Backend support [​](#backend-support)
+
+What a lock entry records depends on the backend. Inspect the generated entry for the tool and platform you care about.
+
+| Backend | What `mise.lock` records |
+| --- | --- |
+| aqua, github, gitlab, forgejo, http, s3 | A URL per platform and a checksum where the release provides one or mise can compute it |
+| packslip | URL and checksum per platform, and the signer the project committed to; policy is checked at installation |
+| conda | URL and checksum per platform, and the package's dependencies |
+| Core tools that download archives: Bun, Deno, Elixir, Erlang, Go, Java, Node.js, Python, Ruby, Zig | A URL per platform and a checksum where one is available |
+| core:swift | URL and checksum per platform and Linux distro; locked mode does not require the URL |
+| npm (embedded aube) and pypi (uv) | The version, plus a [dependency graph](#dependency-graphs) in format version 2 and later |
+| cargo, dotnet, gem, go, spinel, core:dotnet, core:rust | The top-level version only; the language's installer resolves dependencies and build inputs |
+| vfox tool plugins | The URL the plugin's hooks return, which locked mode requires, and its checksum, which every install checks |
+| asdf and vfox backend plugins | The version only; the plugin performs the installation |
+| spm | The version, and the bundle's URL and checksum when installed from an artifact bundle |
+
+Locked mode does not require a URL for `asdf`, `cargo`, `dotnet`, `gem`, `go`, `npm`, `pypi` (`pipx`), `spinel`, `spm`, `core:dotnet`, `core:rust`, `core:swift` and vfox backend plugins. Most of them do not record one; `spm` (for an artifact bundle install) and `core:swift` record a URL and checksum, and a recorded checksum is still verified. The exemption covers artifact URLs only; npm and PyPI dependency graphs have their own checks.
+
+A `provenance` field is not proof that mise verified the bytes; see [provenance and verification](#provenance-and-security).
+
+### Checksums from mise-versions [​](#checksums)
+
+For a public GitHub repository, `mise lock` reads release metadata from [mise-versions](https://mise.jdx.dev/configuration/settings.html#use_versions_host), including each asset's checksum, and records it without downloading the asset. Such a checksum is marked:
+
+mise.lock
 
 toml
 
 ```
-# In project's mise.toml
-[settings]
-lockfile = false
+[tools.ripgrep."platforms.linux-x64"]
+checksum = "sha256:…"
+checksum_source = "mise-versions"
+url = "https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz"
 ```
 
-## Migration from Other Tools [​](#migration-from-other-tools)
+mise compares a marked checksum with the file after a real download, as it does any checksum, but never uses it to reuse a kept download. Otherwise mise-versions could pick which file from the [download cache](#restored-caches) gets installed. A checksum that `mise lock` checked against a download, for a lock-time provenance check, is not marked. Older mise versions ignore the field.
 
-### From asdf [​](#from-asdf)
+## Dependency graphs [​](#dependency-graphs)
+
+Format version 2 and later lock the transitive dependencies of npm and PyPI tools, not only their top-level version. mise stores each graph in the package manager's own format, `aube-lock.yaml` for npm tools installed with embedded aube and `uv.lock` for PyPI tools when uv 0.12.10 or newer is installed, in a sidecar directory (`.mise/locks/` by default). `mise.lock` records the directory and a digest of the graph. Commit the sidecar directory with `mise.lock`; `mise lock --sidecars` lists it.
+
+`mise lock --bump npm:prettier` refreshes a tool's dependency graph even when its top-level version does not change, and `mise install --locked` replays the recorded graph without resolving dependencies again. Projects that lock different graphs for the same package version get separate installations. Lifecycle scripts can still produce different output on each machine. See [native dependency sidecars](https://mise.jdx.dev/dev-tools/mise-lock-reference.html#native-dependency-sidecars) for the layout and for editing sidecars, and the [npm](https://mise.jdx.dev/dev-tools/backends/npm.html) and [PyPI](https://mise.jdx.dev/dev-tools/backends/pypi.html) backend pages for installer limits.
+
+## Restored caches and installed tools [​](#restored-caches)
+
+WARNING
+
+`mise.lock` verifies what mise downloads, not what is already on disk. A restored CI cache or a shared extraction store is trusted as is.
+
+mise can't validate an installed tree against the lockfile. The checksum covers the downloaded artifact, and installs are mutable on purpose: tools update themselves and `postinstall` hooks change files. For tools compiled from source, such as Ruby, the lockfile doesn't vouch for the compiled output, and a tool that downloads its own source may record no checksum for it at all.
+
+Downloads are different. mise keeps them in a cache and reuses one only when the server confirms it is unchanged, or when it hashes to a pinned checksum and was downloaded from the same URL. A lockfile checksum never hands back a file another URL served, and a [checksum from mise-versions](#checksums) never hands back a kept file at all. A pinned checksum is always checked after the download; without one, a cache that someone can write to is trusted. With `--locked`, only pinned downloads are reused, so a restored download cache is safe to trust. See [`download_cache`](https://mise.jdx.dev/configuration/settings.html#download_cache) and [caching downloads in CI](https://mise.jdx.dev/continuous-integration.html#trusted-cache).
+
+So treat a cache of installed files as trusted build input:
+
+- Don't restore caches written by untrusted refs or triggers.
+- Record a manifest of the cache outside it, in trusted CI metadata, and check the restored files against it. A manifest stored in the cache can be replaced along with it. That proves the cache is unchanged since CI saved it, not that it matches the lockfile.
+- To check an install against the lockfile, run `mise install --locked` with an empty data directory. Every artifact is then downloaded and checked against the checksum the lockfile records, for the backends that record one.
+
+## Provenance and verification [​](#provenance-and-security)
+
+For supported backends, `mise lock` records provenance such as SLSA, Cosign, Minisign or GitHub artifact attestations. mise verifies new provenance against each target platform's artifact before it records it. For an aqua package that declares GitHub artifact attestations and also Cosign, Minisign or SLSA, a release without an attestation has to pass the other check, as it does at install, before `mise lock` records it.
+
+Recorded provenance belongs to the recorded checksum. If the artifact for a locked version has changed and mise cannot establish the same provenance for the new bytes, `mise lock` fails and the entry stays as it is. After checking that the release is authentic, remove the entry from `mise.lock` to lock the new artifact.
+
+When an entry has both a checksum and provenance, `mise install` can skip repeating the provenance check. That makes the lockfile a trust input: review changes to it, and take it only from a trusted project source. Checksums are still verified on every download.
+
+The lockfile of a project whose config is not [trusted](https://mise.jdx.dev/security.html#what-needs-trust) is not such an input, and neither is a checksum recorded without its URL. Their checksums are still compared with every download, but the provenance check runs as it would without a lockfile.
+
+To repeat provenance checks on every install, set [`locked_verify_provenance`](https://mise.jdx.dev/configuration/settings.html#locked_verify_provenance), which [paranoid mode](https://mise.jdx.dev/paranoid.html) also turns on:
 
 sh
 
 ```
-# Convert .tool-versions to mise.toml
-mise config generate
-
-# Enable lockfiles and populate
-mise settings lockfile=true
-mise install
+MISE_LOCKED_VERIFY_PROVENANCE=1 mise install
 ```
 
-### From package.json engines [​](#from-package-json-engines)
+This runs the supported checks again for the artifacts being installed. It does not create provenance for releases that never published it, an installed tool may not be downloaded again, and it is separate from packslip signer and signed-list policy.
+
+## Minimum release age [​](#minimum-release-age)
+
+A version recorded in `mise.lock` installs even when it is newer than [`minimum_release_age`](https://mise.jdx.dev/security.html#minimum-release-age); the cutoff applies only when mise selects a new version. npm and PyPI tools also apply it when they resolve transitive dependencies that the lockfile does not record.
+
+`mise lock --minimum-release-age <date or duration>` sets the cutoff for one run, for example `90d` or `2026-06-01`. It filters only requests that are not exact, such as `node = "24"` or `latest`, and keeps existing lockfile entries that still match their request, so it does not downgrade them.
+
+## Troubleshooting [​](#troubleshooting)
+
+### Checksum mismatch [​](#regenerating-checksums)
+
+A checksum mismatch means the downloaded bytes differ from the recorded artifact. Check the tool, platform, URL and backend options in the error and in the lockfile. A vendor may have replaced an asset, a mirror may serve different content, or the entry may describe another build.
+
+After confirming that the upstream change is intentional, refresh only that tool's entry and review the diff:
 
 sh
 
 ```
-# Set versions based on package.json
-mise use node@$(jq -r '.engines.node' package.json)
+mise lock node
+git diff -- mise.lock
 ```
 
-## Experimental Features [​](#experimental-features)
+Do not delete checksums or uninstall every tool to get past the error. If the new artifact is unexpected, keep the existing lockfile and investigate the release before accepting the new bytes.
 
-Since lockfiles are still experimental, enable them with:
+### `mise lock` finds no tools [​](#mise-lock-finds-no-tools)
 
-sh
+`No tools configured to lock` means the current config root declares no tools that a lockfile can hold. When the global config declares tools, the message says so; lock those with `mise lock --global`. Tools in `.tool-versions` are not locked. See [which lockfile a tool uses](#which-lockfile-a-tool-uses).
 
-```
-mise settings experimental=true
-mise settings lockfile=true
-```
+### Lockfile conflicts [​](#lockfile-conflicts)
 
-## See Also [​](#see-also)
+When branches change the same tools:
 
-- [Configuration Settings](https://mise.jdx.dev/configuration/settings.html) - All available settings
-- [Tool Version Management](https://mise.jdx.dev/dev-tools/) - How tool versions work
-- [Backends](https://mise.jdx.dev/dev-tools/backends/) - Backend-specific checksum support
+1. Resolve `mise.toml` first so it has the requests you want.
+2. In `mise.lock`, keep either side of each conflicting entry, then run `mise lock` to rewrite the entries for the merged requests. Commit any sidecar changes it makes.
+3. Run `mise install --locked` and the project's checks, then commit.
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/mise-lock.md)
+
+Last updated:
+
+Pager
+
+[Previous pageSelf-updating tools](https://mise.jdx.dev/dev-tools/self-updating-tools.html)
+
+[Next pagemise.lock reference](https://mise.jdx.dev/dev-tools/mise-lock-reference.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)
