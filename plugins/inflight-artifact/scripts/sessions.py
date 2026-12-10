@@ -55,7 +55,7 @@ if __name__ == "__main__":
     ap.add_argument("--state-dir", default=os.path.join(ROOT, "data"))
     ap.add_argument("--id")
     for k in FIELDS: ap.add_argument("--" + k)
-    ap.add_argument("--tasks", help="comma-separated 8-hex task prefixes")
+    ap.add_argument("--tasks", help="comma-separated task refs: 8-hex UUID prefixes (taskwarrior) or slug#N (skift)")
     a = ap.parse_args()
     if a.cmd == "list":
         for r in load_all(a.state_dir):

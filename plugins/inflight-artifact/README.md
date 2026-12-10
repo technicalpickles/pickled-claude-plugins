@@ -15,7 +15,7 @@ The install asks for four settings:
 | `config_dir` | Folder for your pages and settings. Point it at a git checkout or notes vault to keep a history of changes. The plugin never writes the config anywhere else. |
 | `github_user` | Login whose PRs to track (open and merged). |
 | `repo_roots` | Optional, comma-separated. Folders whose child repos are checked for uncommitted work and drift. |
-| `task_backend` | `taskwarrior` or `none`. |
+| `task_backend` | `taskwarrior`, `skift` or `none`. `skift` gathers open nodes through the `skift` CLI and cites them as `slug#N`; it has no close date, so finished tasks don't show under What happened. |
 
 ## What's in it
 
