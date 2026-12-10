@@ -490,5 +490,75 @@ class GatherArgsTest(unittest.TestCase):
             self.assertIn("no GitHub user", p.stderr + p.stdout)
 
 
+class SkiftBackendTest(unittest.TestCase):
+    """The skift backend gathers open nodes through the `skift` CLI. Fake `skift` and `gh` stand in on PATH."""
+
+    PAGES = {"": {"nodes": [
+        {"reference": "widgets#3", "title": "Tune the cache", "labels": ["cache"], "priority": "p1", "body": "Measure first."},
+        {"reference": "garden.beds#12", "title": "Water the plants", "priority": "p3"}], "next_page_token": "t2"},
+        "t2": {"nodes": [{"reference": "widgets#4", "title": "Back up v1", "priority": "p2"}]}}
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        self.stub("skift", f"""import json, sys
+a = sys.argv[1:]
+assert a[:2] == ["node", "list"] and "--status" in a and a[a.index("--status") + 1] == "open", a
+print(json.dumps({self.PAGES!r}[a[a.index("--page-token") + 1] if "--page-token" in a else ""]))""")
+        self.stub("gh", """import json, re, sys
+q = sys.argv[-1]
+print(json.dumps({"data": {k: {"issueCount": 0, "nodes": []} for k in re.findall(r"(\\w+): search", q)}}))""")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def stub(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as f: f.write(f"#!{sys.executable}\n{body}\n")
+        os.chmod(path, 0o755)
+
+    def gather(self, backend="skift", path=None):
+        env = {**os.environ, "PATH": path or self.bin + os.pathsep + os.environ["PATH"]}
+        p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "gather.py"), "--github-user", "u", "--config-dir", self.tmp,
+                            "--state-dir", self.tmp, "--task-backend", backend], capture_output=True, text=True, env=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        with open(os.path.join(self.tmp, "facts.json")) as f: return json.load(f)
+
+    def test_open_nodes_across_pages_become_pending_tasks_keyed_by_reference(self):
+        facts = self.gather()
+        self.assertEqual(facts["task_backend"], "skift")
+        by = {t["id8"]: t for t in facts["tasks"]}
+        self.assertEqual(sorted(by), ["garden.beds#12", "widgets#3", "widgets#4"])
+        t = by["widgets#3"]
+        self.assertEqual((t["project"], t["tags"], t["desc"], t["status"], t["annotations"]),
+                         ("widgets", ["cache"], "Tune the cache", "pending", ["Measure first."]))
+        self.assertGreater(t["urgency"], by["widgets#4"]["urgency"])
+        self.assertEqual(by["garden.beds#12"]["project"], "garden.beds")
+
+    def test_none_backend_never_runs_skift(self):
+        self.assertEqual(self.gather("none")["tasks"], [])
+
+    def test_a_missing_skift_gathers_no_tasks(self):
+        os.remove(os.path.join(self.bin, "skift"))
+        self.assertEqual(self.gather(path=self.bin)["tasks"], [])
+
+    def test_a_page_renders_with_node_references(self):
+        self.gather()
+        cfg = os.path.join(self.tmp, "cfg")
+        os.makedirs(os.path.join(cfg, "pages", "p"))
+        page = {"id": "p", "title": "P", "threads": [{"id": "w", "title": "Widgets", "status": "now", "goal": "g",
+                "next": [{"text": "Tune it", "task": "widgets#3"}], "match": {"task_projects": ["widgets"]}}]}
+        with open(os.path.join(cfg, "pages", "p.json"), "w") as f: json.dump(page, f)
+        out = os.path.join(self.tmp, "out.html")
+        run("render.py", "p", "--config-dir", cfg, "--state-dir", self.tmp, "--out", out)
+        with open(out) as f: html = f.read()
+        self.assertIn('data-t="widgets#3"', html)
+        self.assertIn("skift node references", html)
+        blob = html.split('<script id="inflight-data" type="application/json">')[1].split("</script>")[0]
+        popup = {t["uuid"]: t for t in json.loads(blob)["tasks"]}
+        self.assertEqual(popup["widgets#3"]["annotations"], ["Measure first."])
+
+
 if __name__ == "__main__":
     unittest.main()

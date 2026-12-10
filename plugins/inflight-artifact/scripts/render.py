@@ -62,7 +62,7 @@ for t in cfg["threads"]:
 
 # A task a fragment shows (a tab or overview block) is on the page, so it is not unsorted.
 FRAGS = {f: frag(f) for f in cfg.get("overview_html", []) + [t["file"] for t in cfg.get("tabs", [])]}
-FRAG_T = {r for text in FRAGS.values() for r in re.findall(r'data-t="([0-9a-f]{8})"', text)}
+FRAG_T = {r for text in FRAGS.values() for r in re.findall(r'data-t="([^"]+)"', text)}
 T["fragment"] = {"id": "fragment", "title": "Elsewhere on this page"}
 
 def ref_of(p): return f"{p['short']}#{p['n']}"
@@ -292,7 +292,7 @@ body = "".join(f'<div id="v-{E(v)}"{" hidden" if i else ""}>{b}</div>' for i, (v
 # Task popups: embed only the pending tasks this page shows. Report config rows, needs refs and fragment blocks that
 # point at finished tasks; a session's linked tasks come from the registry, not config, so there is nothing to drop.
 done = lambda r: task_by.get(r, {}).get("status") != "pending"
-refs = sorted(r for r in set(re.findall(r'data-t="([0-9a-f]{8})"', body)) if not done(r))
+refs = sorted(r for r in set(re.findall(r'data-t="([^"]+)"', body)) if not done(r))
 config_refs = set(CLAIM_T) | FRAG_T | {ref.partition(":")[2] for n in cfg.get("needs", []) for ref in n.get("refs", []) if ref.startswith("task:")}
 gone = sorted(r for r in config_refs if done(r))
 # --brief: a plain-text briefing built from the same scope, needs and liveness computed above, plus checks for rows that contradict live state.
@@ -390,13 +390,14 @@ popup = [{"uuid": task_by[r].get("uuid", r), "description": task_by[r]["desc"], 
 sess_js = [{k: s.get(k) for k in ("id", "title", "state", "note", "tasks")} for s in live_sessions if s.get("tasks")]
 repos = sorted({p["repo"] for p in facts["prs"] + all_merged})
 blob = lambda x: json.dumps(x).replace("</", "<\\/")
+ref_note = "Codes like <code>slug#N</code> are skift node references;" if facts.get("task_backend") == "skift" else "Short hex codes are taskwarrior UUID prefixes;"
 data = f'<script id="inflight-data" type="application/json">{blob({"tasks": popup, "sessions": sess_js, "repos": repos})}</script>'
 
 out = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{E(PAGE_TITLE)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"><style>{CSS}</style></head><body class="{"preview" if PREVIEW else ""}">{banner}<main>
 <header><div class="meta">Refreshed {facts["generated"].replace("T", " ")} · last {facts["days"]} days</div><h1>{E(PAGE_TITLE)}</h1>{f"<p>{cfg['intro']}</p>" if cfg.get("intro") else ""}
 <nav>{nav}</nav></header>
 {body}
-<footer>Short hex codes are taskwarrior UUID prefixes; tap one for its details. Refresh with the inflight-artifact-refresh skill; change the page with inflight-artifact-design.</footer></main><dialog id="dlg"><div class="dlg" id="dlg-body"></div></dialog>{data}<script>{JS}</script></body></html>'''
+<footer>{ref_note} tap one for its details. Refresh with the inflight-artifact-refresh skill; change the page with inflight-artifact-design.</footer></main><dialog id="dlg"><div class="dlg" id="dlg-body"></div></dialog>{data}<script>{JS}</script></body></html>'''
 dest = a.out or os.path.join(STATE, a.page + ".html")
 open(dest, "w").write(out)
 json.dump({"prs": [ref_of(p) for p in unf_prs], "tasks": [k["id8"] for k in unf_tasks], "sessions": [s["id"] for s in live_sessions if s["thread"] == "unfiled"]}, open(os.path.join(STATE, a.page + ".unsorted.json"), "w"), indent=1)

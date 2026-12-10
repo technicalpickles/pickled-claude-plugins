@@ -21,14 +21,16 @@ Use `-F` (`--file`), NEVER `-t` (`--template`). A template opens the message in 
 
 Put any trailers your instructions require (e.g. `Co-Authored-By:`) at the end of the message file. Writing the message to a file first makes these easy to forget.
 
-### taskwarrior trailers
+### skift trailers
 
-When the work tracks a taskwarrior task, end the message with a trailer naming the task by its full UUID (`task _get <id>.uuid`), never the integer ID, which gets reused:
+When the work tracks a skift node, end the message with one `Skift:` trailer per node, citing it as `slug#N` (project slug, node number). The number never changes within a project, so the reference stays valid:
 
-- `Closes <uuid>` when this commit finishes the task.
-- `Refs <uuid>` when it moves the task along without finishing it.
+```
+Skift: dotfiles#12
+Skift: dotfiles#15
+```
 
-A task reconciler reads these trailers to decide which tasks to close. Never run `task <id> done` yourself on the strength of a commit.
+Find the reference with `skift node list` or `skift ready` (the `reference` field). Cite every node the commit touches, whether it finishes the node or only moves it along. Closing the node is a separate step through the skift CLI, never something to run just because a commit landed.
 
 ### scope the commit to your paths
 

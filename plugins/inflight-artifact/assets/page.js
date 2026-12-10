@@ -55,15 +55,17 @@ function annos(list){
   if(rows.length>2)h+='<details><summary>'+(rows.length-2)+' earlier note'+(rows.length>3?'s':'')+'</summary>'+rows.slice(2).map(card).join('')+'</details>';
   return h;
 }
+// A taskwarrior task is cited by an 8-hex UUID prefix; a skift node by its full slug#N reference.
+const same=(t,p)=>t.uuid===p||(t.uuid.length===36&&t.uuid.startsWith(p));
 function sessFor(t){
-  const mine=D.sessions.filter(s=>(s.tasks||[]).some(p=>t.uuid.startsWith(p)));
+  const mine=D.sessions.filter(s=>(s.tasks||[]).some(p=>same(t,p)));
   return mine.length?'<h3>Sessions</h3><ul>'+mine.map(s=>'<li><span class="chip quiet">'+esc(s.state)+'</span> '+esc(s.title||s.id)+(s.note?'<small>'+esc(s.note)+'</small>':'')+'</li>').join('')+'</ul>':'';
 }
 const dlg=document.getElementById('dlg'),dbody=document.getElementById('dlg-body');
 function openTask(pre){
-  const t=D.tasks.find(x=>x.uuid.startsWith(pre));if(!t)return;
+  const t=D.tasks.find(x=>same(x,pre));if(!t)return;
   const hb=splitHead(t.description);
-  const meta='<span class="chip open">'+esc(t.project||'no project')+'</span> '+(t.tags||[]).map(g=>'<span class="chip quiet">'+esc(g)+'</span>').join(' ')+' <code>'+esc(t.uuid.slice(0,8))+'</code>';
+  const meta='<span class="chip open">'+esc(t.project||'no project')+'</span> '+(t.tags||[]).map(g=>'<span class="chip quiet">'+esc(g)+'</span>').join(' ')+' <code>'+esc(t.uuid.length===36?t.uuid.slice(0,8):t.uuid)+'</code>';
   dbody.innerHTML='<h2>'+inline(hb[0])+'</h2><div class="meta">'+meta+'</div>'+sessFor(t)+'<div class="desc">'+body(hb[1])+'</div>'+annos(t.annotations)+'<button type="button" id="dlg-close">Close</button>';
   document.getElementById('dlg-close').onclick=()=>dlg.close();
   dlg.showModal();
