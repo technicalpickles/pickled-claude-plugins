@@ -107,7 +107,7 @@
     {
       "name": "stay-principled",
       "source": "./plugins/stay-principled",
-      "version": "0.1.1"
+      "version": "0.1.2"
     },
     {
       "name": "come-on",
