@@ -1,109 +1,91 @@
----
-title: "Vfox Backend | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
+vfox backend [​](#vfox-backend)
 
-# Vfox Backend [​](#vfox-backend)
+The `vfox` backend runs [vfox](https://github.com/version-fox/vfox) plugins: Lua plugins that list a tool's versions and install it. The Lua runtime is built into mise, so vfox plugins can run on Windows as well as Linux and macOS. Prefer a built-in backend when one can install the tool, and use a vfox plugin when the tool needs custom install logic.
 
-[Vfox](https://github.com/version-fox/vfox) plugins may be used in mise to install tools.
+## Requirements [​](#dependencies)
 
-The code for this is inside the mise repository at [`./src/backend/vfox.rs`](https://github.com/jdx/mise/blob/main/src/backend/vfox.rs).
-
-## Dependencies [​](#dependencies)
-
-No dependencies are required for vfox. Vfox lua code is read via a lua interpreter built into mise.
+mise needs nothing else to run a plugin. The plugin itself may run external commands or install software that needs system libraries, so read the plugin's requirements.
 
 ## Usage [​](#usage)
 
-The following installs the latest version of cmake and sets it as the active version on PATH:
+Install CMake from an explicit vfox plugin, then run it:
 
 sh
 
 ```
-$ mise use -g vfox:version-fox/vfox-cmake
-$ cmake --version
-cmake version 3.21.3
+mise use vfox:version-fox/vfox-cmake
+mise exec -- cmake --version
 ```
 
-The version will be set in `~/.config/mise/config.toml` with the following format:
-
-toml
+This writes the following to `mise.toml`. Add `-g` for a global tool.
 
 ```
 [tools]
 "vfox:version-fox/vfox-cmake" = "latest"
 ```
 
-## Default plugin backend [​](#default-plugin-backend)
+mise installs the plugin from GitHub the first time it needs it. The `vfox:` prefix selects that plugin even when the `cmake` registry shorthand prefers another backend. Find plugins in the [mise-plugins organization](https://github.com/mise-plugins) and the [vfox plugin index](https://github.com/version-fox/vfox-plugins).
 
-On Windows, mise uses vfox plugins by default. If you'd like to use plugins by default even on Linux/macOS, set the following settings:
+## When mise uses vfox [​](#default-plugin-backend)
+
+A registry shorthand such as `cmake` can list several backends, and mise uses the first one available on your platform; run `mise registry cmake` to see them, and see [how backend selection works](https://mise.jdx.dev/dev-tools/backends/#how-backend-selection-works). To use a particular plugin, write its `vfox:` identifier, as in [Usage](#usage). On Windows, mise never selects asdf plugins. Elsewhere, `mise settings add disable_backends asdf` skips them.
+
+## Plugin sources [​](#plugins)
+
+A `vfox:` identifier names a GitHub repository (`vfox:owner/repo`) or a full Git URL. You can also install a plugin under a name of your own, from Git, a zip archive or a local directory, and then use that name in `[tools]`, or `name:tool` for a backend plugin that manages several tools. See [Plugins](https://mise.jdx.dev/plugins.html) to install, update and remove plugins. To write one, see [tool plugins](https://mise.jdx.dev/tool-plugin-development.html).
+
+### From a signed packslip release [​](#install-from-a-signed-packslip)
+
+A publisher can release a vfox plugin as a signed [packslip](https://mise.jdx.dev/dev-tools/backends/packslip.html) archive from a GitHub repository. Install it with:
 
 sh
 
 ```
-mise settings add disable_backends asdf
+mise plugins install vfox:PLUGIN_NAME 'packslip:OWNER/REPO#PLUGIN_VERSION'
 ```
 
-Now you can list available plugins with `mise registry`:
-
-sh
+Or configure it:
 
 ```
-$ mise registry | grep vfox:
-clang                         vfox:mise-plugins/vfox-clang
-cmake                         vfox:mise-plugins/vfox-cmake
-crystal                       vfox:mise-plugins/vfox-crystal
-dart                          vfox:mise-plugins/vfox-dart
-dotnet                        vfox:mise-plugins/vfox-dotnet
-etcd                          aqua:etcd-io/etcd vfox:mise-plugins/vfox-etcd
-flutter                       vfox:mise-plugins/vfox-flutter
-gradle                        aqua:gradle/gradle vfox:mise-plugins/vfox-gradle
-groovy                        vfox:mise-plugins/vfox-groovy
-kotlin                        vfox:mise-plugins/vfox-kotlin
-maven                         aqua:apache/maven vfox:mise-plugins/vfox-maven
-php                           vfox:mise-plugins/vfox-php
-scala                         vfox:mise-plugins/vfox-scala
-terraform                     aqua:hashicorp/terraform vfox:mise-plugins/vfox-terraform
-vlang                         vfox:mise-plugins/vfox-vlang
+[plugins]
+"vfox:PLUGIN_NAME" = "packslip:OWNER/REPO#PLUGIN_VERSION"
 ```
 
-And they will be installed when running commands such as `mise use -g cmake` without needing to specify `vfox:cmake`.
+Leave out `#PLUGIN_VERSION` for the latest plugin release. mise checks the signature, digest, signer and release policy before it replaces an installed plugin, records the version, digest and signer it installed, and checks them again when it reinstalls the same version. `mise plugins update PLUGIN_NAME` keeps an explicit version pin; reinstall with another version to change it. Publishers can find the archive format in [Publishing plugins](https://mise.jdx.dev/plugin-publishing.html#packslip).
 
-## Plugins [​](#plugins)
+## URL replacements [​](#url-replacements)
 
-In addition to the standard vfox plugins, mise supports modern plugins that can manage multiple tools using the `plugin:tool` format. These plugins are perfect for:
+The vfox backend applies mise's [`url_replacements`](https://mise.jdx.dev/url-replacements.html) setting to tool downloads and to requests made through the plugin's built-in Lua HTTP module, including `http.get`, `http.head`, `http.download_file` and their `try_*` variants.
 
-- Installing tools from private repositories
-- Package managers (npm, pip, etc.)
-- Custom tool families
+After applying URL replacements, the backend uses mise's [`netrc`](https://mise.jdx.dev/configuration/settings.html#netrc) setting to add HTTP Basic authentication for the destination host. An `Authorization` header that the plugin sets itself takes precedence while the request stays on the same origin.
 
-### Example: Plugin Usage [​](#example-plugin-usage)
+## Tool options [​](#tool-options)
 
-bash
+mise handles its own options, such as `version`, `install_env`, `depends`, `os` and `postinstall`; see [tool options](https://mise.jdx.dev/dev-tools/tool-options.html). Every other option goes to the plugin, so check the plugin's README for the options it accepts. Plugin authors can read how options reach the hooks in [tool plugins](https://mise.jdx.dev/tool-plugin-development.html).
 
-```
-# Install a plugin
-mise plugin install my-plugin https://github.com/username/my-plugin
+### `install_env` [​](#install-env)
 
-# Use the plugin:tool format
-mise install my-plugin:some-tool@1.0.0
-mise use my-plugin:some-tool@latest
-```
-
-### Install from Zip File [​](#install-from-zip-file)
-
-bash
+Environment variables for the commands that the plugin runs during installation with `cmd.exec` or `os.execute`. The plugin's built-in Lua HTTP, archive and JSON helpers do not read them.
 
 ```
-# Install a plugin from a zip file over HTTPS
-mise plugin install <plugin-name> <zip-url>
-# Example: Installing a plugin from a zip file
-mise plugin install vfox-cmake https://github.com/mise-plugins/vfox-cmake/archive/refs/heads/main.zip
+[tools]
+"vfox:version-fox/vfox-cmake" = { version = "latest", install_env = { HTTPS_PROXY = "http://proxy.example" } }
 ```
 
-For more information, see:
+### `depends` [​](#install-dependencies)
 
-- [Using Plugins](https://mise.jdx.dev/../../plugin-usage.html) - End-user guide
-- [Plugin Development](https://mise.jdx.dev/../../tool-plugin-development.html) - Developer guide
-- [Plugin Template](https://github.com/jdx/mise-tool-plugin-template) - Quick start template for creating plugins
+Tools the plugin needs while installing, such as `depends = ["go"]`, when the plugin does not declare them itself. When a listed tool is also in `[tools]`, mise installs it first and puts it on `PATH` for the plugin's install commands. `depends` does not install a tool you have not configured; add it to `[tools]`, or have it on `PATH` already. See [tool dependencies](https://mise.jdx.dev/dev-tools/tool-options.html#tool-dependencies); plugin authors declare their own with [`PLUGIN.depends`](https://mise.jdx.dev/tool-plugin-development.html#depends).
+
+Implementation: [`src/backend/vfox.rs`](https://github.com/jdx/mise/blob/main/src/backend/vfox.rs).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/backends/vfox.md)
+
+Last updated:
+
+Pager
+
+[Previous pagespm](https://mise.jdx.dev/dev-tools/backends/spm.html)
+
+[Next pageShims](https://mise.jdx.dev/dev-tools/shims.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

@@ -1,34 +1,53 @@
----
-title: "mise where | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
-
 # `mise where` [​](#mise-where)
 
-- **Usage**: `mise where <TOOL@VERSION>`
-- **Source code**: [`src/cli/where.rs`](https://github.com/jdx/mise/blob/main/src/cli/where.rs)
+- **Usage:** `mise where <TOOL@VERSION>`
+- **Effect:** read-only
+- **Source code:** [`src/cli/where.rs`](https://github.com/jdx/mise/blob/main/src/cli/where.rs)
 
-Display the installation path for a tool
+Show the install directory of a tool version
 
-The tool must be installed for this to work.
+Fails if no matching version is installed.
 
 ## Arguments [​](#arguments)
 
-### `<TOOL@VERSION>` [​](#tool-version)
+- **`<TOOL@VERSION>`** — Tool to look up, such as ruby@3
 
-Tool(s) to look up e.g.: ruby@3 if "@<PREFIX>" is specified, it will show the latest installed version that matches the prefix otherwise, it will show the current, active installed version
+  With a version prefix, shows the newest installed version that matches it. Otherwise, shows the active installed version.
 
-Examples:
+## Flags [​](#flags)
+
+- **`-h --help`** — Print help
+
+## Examples [​](#examples)
+
+Show the newest installed node 20.x
 
 ```
-# Show the latest installed version of node
-# If it is is not installed, errors
-$ mise where node@20
-/home/jdx/.local/share/mise/installs/node/20.0.0
-
-# Show the current, active install directory of node
-# Errors if node is not referenced in any .tool-version file
-$ mise where node
-/home/jdx/.local/share/mise/installs/node/20.0.0
+mise where node@20
+~/.local/share/mise/installs/node/20.0.0
 ```
+
+Show the active node, or the newest installed node if no config requests one
+
+```
+mise where node
+~/.local/share/mise/installs/node/20.0.0
+```
+
+## Related documentation [​](#related-documentation)
+
+- [Development tools](https://mise.jdx.dev/dev-tools/).
+- [All commands](https://mise.jdx.dev/cli/).
+- [Global flags and argument syntax](https://mise.jdx.dev/cli/#global-flags).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/cli/where.md)
+
+Last updated:
+
+Pager
+
+[Previous pagemise watch](https://mise.jdx.dev/cli/watch.html)
+
+[Next pagemise which](https://mise.jdx.dev/cli/which.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)
