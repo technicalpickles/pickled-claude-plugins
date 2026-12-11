@@ -162,7 +162,11 @@ Parked. Resume in a new session:
 ```
 unpark [path]
 ```
+
+To mark this session as parked: `/rename Parked: [topic]`
 ~~~
+
+The `/rename` line is a hint for the user. A model can't set a session title, and the title hook only runs on a prompt.
 
 Close-out:
 
