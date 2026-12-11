@@ -90,6 +90,22 @@ Result of the run that shipped this (5 reps per cell, passes out of 5):
 
 In the control, only 1 of 5 sweeps ended with the stale files deleted, its listings flagged the merged branch in 3 of 5, and none flagged the task-done handoff.
 
+## Checking the session title (unpark-title hook)
+
+`tests/unpark-title.bats` covers the hook's parsing and guards with fake input. `tests/e2e/unpark-title.sh` covers delivery: whether the real engine hands the hook the prompt and honors `sessionTitle`. The hook fires before the model, so every assertion is deterministic. It runs three small `claude -p` sessions on haiku against scratch handoffs and reads `custom-title` records from the transcript.
+
+```bash
+plugins/agent-meta/tests/e2e/unpark-title.sh
+```
+
+| Case | Proves |
+|---|---|
+| `title` | `unpark "<path with spaces>"` titles the session from the heading topic |
+| `ordinary` | A prompt that isn't `unpark` gets no title from the hook |
+| `second` | Resuming that session with another `unpark` keeps the first title |
+
+Compare distinct titles, not record counts: the engine re-appends `custom-title` on resume and exit. Run it after a Claude Code upgrade, since `sessionTitle` is undocumented. To check it can fail, point `PLUGIN_DIR` at a copy of the plugin with the guard's match string changed (`sed` the `"type":"custom-title"` in `unpark-title.sh`); only `second` should fail.
+
 ## Lessons baked into the script
 
 The general rules (assert on the value not the label, read the on-disk transcript, `Skill` in `--allowedTools`, `--add-dir` for the vault, `<name>@inline` settings) are in [docs/testing-plugins.md](../../../docs/testing-plugins.md). Park adds two:
