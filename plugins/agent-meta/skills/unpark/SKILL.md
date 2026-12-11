@@ -90,7 +90,7 @@ Ask one question with a default when:
 
 ## 7. Wrapped files
 
-A `Wrapped:` file is a record, not a handoff. Skip validation. Show the Outcome's first paragraph and the Open Threads as one-liners, and ask what to do with them. If the user already said, do that. New work building on the record goes through `superpowers:brainstorming` with the file as context. If they say it was wrapped too early, run steps 2 to 4.
+A `Wrapped:` file is a record, not a handoff. Skip validation. Show the Outcome's first paragraph and the Open Threads as one-liners, and ask what to do with them. If the user already said, do that. New work building on the record goes through the user's brainstorming or planning skill, if they have one, with the file as context. If they say it was wrapped too early, run steps 2 to 4.
 
 ## Leave the handoff alone
 

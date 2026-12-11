@@ -93,7 +93,7 @@ Always output inline. Offer to write to `docs/plans/YYYY-MM-DD-<topic>-principle
 
 ## What this skill does not do
 
-- Generate option menus. That's `superpowers:brainstorming`'s job, downstream.
+- Generate option menus. That's a brainstorming or planning skill's job, downstream.
 - Recommend resolutions to principle conflicts.
 - Write or amend the principles file. That's a future capture-side skill (`principle-sweep`), out of scope for v1.
 - Handle non-markdown principle files. The skill is format-tolerant for markdown but does not parse other formats.

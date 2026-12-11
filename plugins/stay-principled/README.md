@@ -50,7 +50,7 @@ In a project that has principles documented (a `docs/principles.md` or similar m
 
 ## Integration with other skills
 
-The plugin offers three optional ways to make `superpowers:brainstorming` (or any other skill) suggest grilling first:
+The plugin offers three optional ways to make a brainstorming or planning skill (or any other skill) suggest grilling first:
 
 - **Pattern A:** CLAUDE.md prose. Soft, model-driven.
 - **Pattern B:** Bundled hook helper (`skill-advice`). Hard, deterministic.

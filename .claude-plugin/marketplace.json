@@ -19,7 +19,7 @@
     {
       "name": "git",
       "source": "./plugins/git",
-      "version": "3.7.0"
+      "version": "3.7.1"
     },
     {
       "name": "ci-cd-tools",
@@ -49,7 +49,7 @@
     {
       "name": "agent-meta",
       "source": "./plugins/agent-meta",
-      "version": "3.7.0"
+      "version": "3.7.1"
     },
     {
       "name": "buildkite",
@@ -107,7 +107,7 @@
     {
       "name": "stay-principled",
       "source": "./plugins/stay-principled",
-      "version": "0.1.1"
+      "version": "0.1.2"
     },
     {
       "name": "come-on",

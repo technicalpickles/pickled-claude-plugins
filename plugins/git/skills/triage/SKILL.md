@@ -24,4 +24,4 @@ Offer the cleanup choices: individual items, "all safe-to-delete items", or noth
 
 ## Related
 
-- `git:checkout` to resume a worktree, `git:inbox` for PRs awaiting your review, `superpowers:finishing-a-development-branch` after finishing work.
+- `git:checkout` to resume a worktree, `git:inbox` for PRs awaiting your review, `git:pull-request` to open a PR for finished work.

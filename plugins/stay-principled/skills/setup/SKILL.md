@@ -50,12 +50,12 @@ If the principles file has a `## Domain-specific principles` section (or similar
 
 **Section D: Hook integration (optional, opt-in).**
 
-> Explainer: By default, you invoke `stay-principled:grill` manually. Hook integration makes other skills (typically `superpowers:brainstorming`) suggest grilling first when this project has principles configured. Three patterns are available; pick zero, one, or multiple.
+> Explainer: By default, you invoke `stay-principled:grill` manually. Hook integration makes other skills (typically whatever brainstorming or planning skill the user starts design work with) suggest grilling first when this project has principles configured. Three patterns are available; pick zero, one, or multiple.
 
 Present the three patterns. The user can decline all of them; the runtime skill works fine without integration.
 
 - **Pattern A: CLAUDE.md prose.** Soft, model-driven. A line added to CLAUDE.md telling the model to consider grilling first.
-- **Pattern B: Hook helper.** Hard, deterministic. A `settings.json` snippet that fires `skill-advice` on every `superpowers:brainstorming` invocation.
+- **Pattern B: Hook helper.** Hard, deterministic. A `settings.json` snippet that fires `skill-advice` whenever the named skill (the user's brainstorming or planning skill) is invoked. Ask which skill to name.
 - **Pattern C: tool-routing rule.** Hard, deterministic. Only offered if `tool-routing` is installed.
 
 For each chosen pattern, draft the snippet. See the project [`docs/integration-patterns.md`](../../docs/integration-patterns.md) for the templates.
