@@ -1,6 +1,18 @@
 {
-  "description": "Register the /session-id command; tell the session a handoff came from when unpark resumes it",
+  "description": "Register the /session-id command; tell the session a handoff came from when unpark resumes it; title a session that resumes a handoff",
   "modules": [
     "./register.ts"
-  ]
+  ],
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/unpark-title.sh"
+          }
+        ]
+      }
+    ]
+  }
 }

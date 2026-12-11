@@ -43,6 +43,7 @@ Pick once and commit. Do not switch modes mid-write.
 3. Resolve output location, in order:
    1. Injected context has a `Park vault:` line and `<vault>/CLAUDE.md` has a `## Parking` section with a `Location:` → that folder, relative to the vault. The section supplies only the location; filenames follow this skill.
    2. Otherwise `.parkinglot/` in project root (verify it is gitignored). This also covers a vault with no `## Parking` section.
+3a. Pick the **topic** for the heading (`# Parked: [Topic]`). When a session resumes this file, a hook uses the topic as that session's title, so write it as a title: three to six words naming the work, not the action ("herdr nvim comments", not "Parking the herdr work" or "Session handoff"). Keep it under 60 characters; the hook cuts it there. The same words go in the filename slug.
 4. Get the timestamp with `date +%Y%m%d%H%M`. Every filename starts with it, then a single space.
 5. Resolve the file's **absolute path**, whichever location it lands in. Every place this skill writes `[path]` takes that absolute path, because a relative path only resolves from one directory and a resumed session often starts elsewhere.
 6. Find the **predecessor**. When this session was resumed from a park, the transcript holds an `unpark <file>` invocation (a typed line or an `unpark` skill call with a path). The file it names is the predecessor, as an absolute path. With several, take the latest. With none, there is no predecessor: skip the `Supersedes` line and the whole Superseding section.
