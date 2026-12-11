@@ -92,7 +92,7 @@ In the control, only 1 of 5 sweeps ended with the stale files deleted, its listi
 
 ## Checking the session title (unpark-title hook)
 
-`tests/unpark-title.bats` covers the hook's parsing and guards with fake input. `tests/e2e/unpark-title.sh` covers delivery: whether the real engine hands the hook the prompt and honors `sessionTitle`. The hook fires before the model, so every assertion is deterministic. It runs three small `claude -p` sessions on haiku against scratch handoffs and reads `custom-title` records from the transcript.
+`tests/unpark-title.bats` covers the hook's parsing and guards with fake input. `tests/e2e/unpark-title.sh` covers delivery: whether the real engine hands the hook the prompt and honors `sessionTitle`. The hook fires before the model, so every assertion is deterministic. It runs four small `claude -p` sessions on haiku against scratch handoffs and reads `custom-title` records from the transcript.
 
 ```bash
 plugins/agent-meta/tests/e2e/unpark-title.sh
@@ -103,6 +103,7 @@ plugins/agent-meta/tests/e2e/unpark-title.sh
 | `title` | `unpark "<path with spaces>"` titles the session from the heading topic |
 | `ordinary` | A prompt that isn't `unpark` gets no title from the hook |
 | `second` | Resuming that session with another `unpark` keeps the first title |
+| `later` | An ordinary follow-up message in that session keeps the title |
 
 Compare distinct titles, not record counts: the engine re-appends `custom-title` on resume and exit. Run it after a Claude Code upgrade, since `sessionTitle` is undocumented. To check it can fail, point `PLUGIN_DIR` at a copy of the plugin with the guard's match string changed (`sed` the `"type":"custom-title"` in `unpark-title.sh`); only `second` should fail.
 

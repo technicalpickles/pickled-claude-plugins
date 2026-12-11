@@ -62,6 +62,9 @@ check "an ordinary first prompt gets no title from the hook" no_title
 run_case second "unpark \"$WORK/202601011300 second topic.md\"" "$FIRST_SID"
 check "a second unpark in a titled session keeps the first title" title_is "first topic"
 
+run_case later "Reply with the single word OK." "$FIRST_SID"
+check "an ordinary follow-up message keeps the title" title_is "first topic"
+
 echo
 echo "artifacts: $ROOT"
 if [ "$FAILS" -eq 0 ]; then echo "all passed"; else echo "$FAILS failed"; exit 1; fi
