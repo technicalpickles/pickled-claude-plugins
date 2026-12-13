@@ -19,14 +19,38 @@ Each note carries its pipeline state in frontmatter:
 | Status | Meaning |
 |--------|---------|
 | `raw` | Just landed in inbox. Session notes file with bullet points. |
-| `ingested` | Individual insights extracted from session note into separate files. |
+| `ingested` | Kept as one note (default), or split into individual insight notes when bullets genuinely diverge in provenance. |
 | `enriched` | Proper zettelkasten note with clean prose and title. |
 | `routed` | Moved to destination folder. |
 | `connected` | Related notes linked via `## Related` section. |
 | `complete` | All stages done, daily note linked. |
 | `pending-review` | Route stage needs human input (low confidence). |
 
-Notes without a `status` field are treated as `raw`.
+A session note (`type: session-notes`) without a `status` field is treated as `raw`.
+
+### One key, three vocabularies
+
+`status` also carries values the pipeline doesn't own:
+
+| Vocabulary | Values | Set by |
+|------------|--------|--------|
+| Pipeline state | the table above | the pipeline skills |
+| Zettelkasten maturity | `seedling`, `budding`, `evergreen` | `capture`, the user |
+| Vault lifecycle | `filed`, `incubating`, `active`, `complete`, `dormant`, `abandoned` | the user, the vault's own conventions |
+
+`complete` appears in both pipeline state and vault lifecycle. In the inbox
+it means lifecycle: a note the pipeline completed has already been routed
+out of the inbox.
+
+A note with a maturity or lifecycle status, or a non-session note with no
+status at all, is a finished note waiting in the inbox. It goes straight to
+`route`, and the pipeline never writes a pipeline value over its status:
+`route` moves it or leaves it, and `connect` and `link-daily` run on it in the
+same `process-inbox` pass without writing a status. A status in none of these
+vocabularies is the vault's own; ask rather than guess. The vault's
+`CLAUDE.md` may define more values, and it wins.
+
+`scripts/survey-inbox.py` applies these rules to a whole inbox.
 
 ## Status Flow
 
@@ -41,10 +65,13 @@ After human resolves `pending-review` (picks a destination), status moves to `ro
 
 | Type | Frontmatter `type` | Created By | Processed By |
 |------|-------------------|------------|--------------|
-| Session notes | `session-notes` | `/insight`, `/distill-conversation` | `ingest` stage |
+| Session notes | `session-notes` | `/insight`, `devlog` | `ingest` stage |
 | Insight | `insight` | `ingest` stage | `enrich` through `link-daily` |
 
-Session notes files contain multiple bullet points from a working session. The `ingest` stage splits them into individual insight notes.
+Session notes files contain bullet points from a working session, sharing
+one provenance (repo/branch/issue). The `ingest` stage keeps them as one
+note by default, only splitting when bullets genuinely diverge in
+provenance.
 
 ## Confidence Model
 

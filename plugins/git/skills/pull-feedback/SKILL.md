@@ -1,6 +1,7 @@
 ---
 name: pull-feedback
-description: Use when the user has authored a GitHub pull request and wants to work through review feedback on it. Triggers on phrases like "pull down the review on #N", "address the feedback", "what did @reviewer say on my PR", "let's work through the comments", or any request to triage, respond to, or systematically handle review threads on the user's own PR. Do NOT use for reviewing someone else's PR, authoring PR content or replies, or checking which PRs are waiting on the user for review.
+description: >-
+  Use when the user has authored a GitHub pull request and wants to work through review feedback on it. Triggers on phrases like "pull down the review on #N", "address the feedback", "what did @reviewer say on my PR", "let's work through the comments", or any request to triage, respond to, or systematically handle review threads on the user's own PR. Do NOT use for reviewing someone else's PR, authoring PR content or replies, or checking which PRs are waiting on the user for review.
 ---
 
 # Git Pull Feedback
@@ -27,7 +28,7 @@ Add a `## Summary` section (1-2 sentences on what the PR does + state of the rev
 
 ### 3. Triage each unresolved thread (shallow pass)
 
-Each thread has a unique `<!-- thread: N -->` anchor. Use targeted `Edit` calls to fill three slots per thread:
+Each thread has a unique `<!-- thread: N -->` anchor. If a reviewer left feedback as a review body instead of (or in addition to) inline comments, it appears in its own `## Review comments` section with a `<!-- review: N -->` anchor per review — triage those the same way. Use targeted `Edit` calls to fill three slots per thread or review:
 
 - **Verdict (tentative):** pick one, based on whether the reviewer is *right*:
   - ✅ **Valid** — reviewer has a point, code needs to change
@@ -51,7 +52,11 @@ Shallow pass catches obvious cases (typos, renames, style). Deep-dive is where t
 
 ### 5. Apply rigor to Invalid verdicts
 
-For any Invalid, apply **superpowers:receiving-code-review**: verify the reviewer's claim is actually wrong (don't just disagree because fixing is annoying), acknowledge the concern even when disagreeing, and plan a reply that explains the reasoning. That skill was written for agent reviews; the core rigor applies equally to humans.
+For any Invalid, hold the same bar as for a fix:
+
+- Verify the reviewer's claim is actually wrong against the code at HEAD. Don't disagree because fixing is annoying.
+- Acknowledge the concern even when disagreeing, and plan a reply that explains the reasoning with evidence (file, line, test).
+- No performative agreement. Skip "you're absolutely right" and "great catch"; state what's true and what you'll do.
 
 ### 6. Report back
 

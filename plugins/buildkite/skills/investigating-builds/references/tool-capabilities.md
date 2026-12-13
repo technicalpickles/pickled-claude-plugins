@@ -22,8 +22,10 @@ Three tool categories exist with different strengths and limitations:
 | **Retrieve job logs** | **✅** (steps/*/log.txt) | **❌**         | **✅ `buildkite:get_logs`**     | snapshot captures automatically |
 | Save to files         | ✅                  | ❌                  | ❌                              | For later analysis             |
 | List artifacts        | ❌                  | ❌                  | ✅ `buildkite:list_artifacts`   |                                |
-| Wait for build        | ❌                  | ❌                  | ✅ `buildkite:wait_for_build`   |                                |
+| Wait for build        | ❌                  | ✅ `build --watch`  | ✅ `buildkite:wait_for_build`   | `--watch` exits 0 passed, 1 failed |
 | Unblock jobs          | ❌                  | ❌                  | ✅ `buildkite:unblock_job`      |                                |
+| **Create a build**    | ❌                  | **✅** `build create` | ❌                            | Auto-detects pipeline/commit/branch from git |
+| **Rebuild a build**   | ❌                  | **✅** `build rebuild` | ❌                           | Re-runs with original params   |
 | Human-readable output | ✅                  | ✅                  | ❌ (JSON)                       |                                |
 
 ## Detailed Tool Information
@@ -119,7 +121,11 @@ npx bktide@latest pipelines <org>                    # List pipelines
 npx bktide@latest builds <org>/<pipeline>            # List recent builds
 npx bktide@latest build <org>/<pipeline>#<number>    # Build details
 npx bktide@latest annotations <org>/<pipeline>#<number>    # Show annotations
+npx bktide@latest build create [<org>/<pipeline>]    # Trigger a new build (auto-detects from git if omitted)
+npx bktide@latest build rebuild <build-ref>          # Re-run an existing build with its original params
 ```
+
+Both `build create` and `build rebuild` accept `--watch` to poll the new build until it reaches a terminal state, same as `wait_for_build`.
 
 ### Bundled Scripts (Tertiary)
 
@@ -143,6 +149,8 @@ npx bktide@latest annotations <org>/<pipeline>#<number>    # Show annotations
 
 #### `find-commit-builds.js`
 
+Broken as of 2026-10-28 (see technicalpickles/pickled-claude-plugins#171); use `npx bktide@latest build <org>/<pipeline>#<n> --format json` (`.commit`) instead.
+
 Find builds matching a specific commit SHA.
 
 Usage:
@@ -154,6 +162,8 @@ Usage:
 Returns: JSON array of matching builds
 
 #### `wait-for-build.js`
+
+Broken as of 2026-10-28 (see technicalpickles/pickled-claude-plugins#171); use `npx bktide@latest build <org>/<pipeline>#<n> --watch` instead.
 
 Monitor build until completion (background-friendly).
 
@@ -206,6 +216,7 @@ Features:
 - Listing pipelines or builds
 - Getting quick status overview
 - Interactive terminal work
+- Triggering a new build or retriggering an existing one (`build create` / `build rebuild`) — this is the one write capability bktide has; don't fall back to `bk build create`/`bk build retry` or a throwaway empty-commit push
 
 ### Use MCP Tools When:
 

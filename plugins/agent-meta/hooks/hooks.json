@@ -1,13 +1,15 @@
 {
-  "description": "Inject session ID and transcript path into context when agent-meta skills are invoked",
+  "description": "Register the /session-id command; tell the session a handoff came from when unpark resumes it; title a session that resumes a handoff",
+  "modules": [
+    "./register.ts"
+  ],
   "hooks": {
-    "PostToolUse": [
+    "UserPromptSubmit": [
       {
-        "matcher": "Skill",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}\"/hooks/inject-session-context.py"
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/unpark-title.sh"
           }
         ]
       }

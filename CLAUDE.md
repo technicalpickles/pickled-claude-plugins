@@ -6,100 +6,40 @@ This repository contains Claude Code plugins for the `pickled-claude-plugins`.
 
 ```
 plugins/
-├── tool-routing/     # Intercepts tool calls and suggests better alternatives
-├── git/              # Git workflow tools (commits, PRs, inbox, checkout, triage)
-├── ci-cd-tools/      # Buildkite and CI/CD integrations
-├── dev-tools/        # Developer utilities (mise, scratch areas, etc.)
-├── mcpproxy/         # MCP server management
-└── working-in-monorepos/  # Monorepo command execution
+└── {name}/   # One directory per local plugin. Canonical list: README.md "## Plugins" (generated).
 ```
 
 ## Development vs Installation
 
-### Local Development
-
-When working in this repo, plugins are at `plugins/{name}/`. Environment:
-- Flat layout: `plugins_dir/plugin-name/hooks/`
-- Use `CLAUDE_PLUGIN_ROOT="$PWD/plugins/{name}"` for testing
-
-### Installed (via Marketplace)
-
-When installed, plugins are copied to cache. Environment:
-- Versioned layout: `~/.claude/plugins/cache/{marketplace}/{plugin}/{version}/`
-- `CLAUDE_PLUGIN_ROOT` is set automatically by Claude Code
-
-### Key Difference
-
-**Changes to local source require reinstall to take effect:**
+Installed plugins are copied to `~/.claude/plugins/cache/{marketplace}/{plugin}/{version}/`, keyed by version. Once a change merges with a version bump, pick it up in place and restart Claude Code:
 ```bash
-/plugin uninstall {plugin}@pickled-claude-plugins
-/plugin install {plugin}@pickled-claude-plugins
-# Restart Claude Code
+claude plugin marketplace update pickled-claude-plugins
+claude plugin update {plugin}@pickled-claude-plugins
 ```
+Reinstall (`/plugin uninstall` then `/plugin install {plugin}@pickled-claude-plugins`) only matters for local dev on an unbumped version, where the cached copy never refreshes.
+To run a hook against local source, set `CLAUDE_PLUGIN_ROOT="$PWD/plugins/{name}"` (Claude Code sets it automatically for installed plugins).
 
-## Plugin Testing
+If `installed_plugins.json` points at a path that doesn't exist (seen with directory-source marketplaces), `rm -rf ~/.claude/plugins/cache/pickled-claude-plugins/{plugin}/` and reinstall.
 
-### Test tool-routing routes
+Changing a `routes.json` or `tool-routes.yaml`? Test it with the tool-routing CLI: [`plugins/tool-routing/docs/route-discovery.md`](plugins/tool-routing/docs/route-discovery.md) covers `tool-routing test`/`list`, `CLAUDE_PROJECT_ROOT`, and why local-scoped plugins need an exact `projectPath` match.
 
-```bash
-# From repo root - CLAUDE_PROJECT_ROOT must match where plugin is scoped
-CLAUDE_PROJECT_ROOT="$PWD" uv run --directory plugins/tool-routing tool-routing test
-```
+## Testing plugins
 
-### Verify cross-plugin route discovery
+Run local source without reinstalling: `claude -p --plugin-dir plugins/{name} ...`. The cache and restart rules above are for interactive sessions.
 
-```bash
-# From repo root
-CLAUDE_PROJECT_ROOT="$PWD" uv run --directory plugins/tool-routing tool-routing list
-# Shows routes from enabled plugins with routes.json manifests
-```
+Match the test to the layer. Shell and Python hooks get `bats`. Mods get `claude plugin test plugins/{name}` and `claude plugin validate plugins/{name}`, both run in CI. A mocked engine can't tell you what the real engine passes a hook (skill names, transcript shape, settings keys), so for anything that depends on that, probe once with a headless `claude -p` run and encode the answer in a test.
 
-**Important:** The tool-routing plugin uses manifest-driven discovery via `claude plugin list --json`. Local-scoped plugins are only discovered when `CLAUDE_PROJECT_ROOT` (or cwd) **exactly matches** the plugin's `projectPath`.
+→ Full details and the headless end-to-end rules: [`docs/testing-plugins.md`](docs/testing-plugins.md). Worked example: [`plugins/agent-meta/docs/verifying-park.md`](plugins/agent-meta/docs/verifying-park.md)
 
-## Common Issues
+## Shell scripts must run on bash 3.2
 
-### Plugin hooks not running after code changes
-
-The marketplace uses `"source": "directory"` but still **copies** to cache at install time.
-
-**Fix:** Reinstall and restart Claude Code.
-
-### Routes only discovered from one source
-
-Discovery uses `claude plugin list --json` and filters by enabled status and project path.
-
-**Check:**
-```bash
-# See which plugins are enabled and their project paths
-claude plugin list --json | jq '.[] | select(.enabled) | {id, scope, projectPath}'
-
-# Verify routes.json exists in cache
-ls ~/.claude/plugins/cache/pickled-claude-plugins/*/latest/.claude-plugin/routes.json
-```
-
-**Common cause:** Running from a subdirectory (e.g., `plugins/tool-routing/`) when plugins are scoped to the repo root. Local-scoped plugins require exact `projectPath` match.
-
-### `installed_plugins.json` points to non-existent path
-
-This can happen with directory-source marketplaces.
-
-**Fix:**
-```bash
-rm -rf ~/.claude/plugins/cache/pickled-claude-plugins/{plugin}/
-/plugin uninstall {plugin}@pickled-claude-plugins
-/plugin install {plugin}@pickled-claude-plugins
-```
+macOS ships `/bin/bash` 3.2, and `#!/usr/bin/env bash` can resolve to it even with a newer Homebrew bash installed. So no `declare -A`, `mapfile`, `${var,,}`, `|&`, etc. — use parallel indexed arrays or a delimited string instead of associative arrays. `./scripts/check-bash-compat.sh` flags these (CI and the hk pre-commit hook run it); test locally with `/bin/bash path/to/script`. It can't catch `"${arr[@]}"` on an empty array under `set -u`, which also errors on bash < 4.4.
 
 ## Environment Variables
 
-| Variable | Set By | Purpose |
-|----------|--------|---------|
-| `CLAUDE_PLUGIN_ROOT` | Claude Code (plugin hooks only) | Plugin's cache directory |
-| `CLAUDE_PROJECT_ROOT` | tool-routing CLI | Project root for filtering local-scoped plugins |
-| `TOOL_ROUTING_ROUTES` | Manual (testing) | Explicit route file paths, bypasses discovery |
-| `TOOL_ROUTING_DEBUG` | Manual | Enable debug output for route matching |
+`CLAUDE_PLUGIN_ROOT` (the plugin's cache directory) is set for plugin hooks only, NOT for global hooks in `~/.claude/settings.json`.
 
-**Note:** `CLAUDE_PLUGIN_ROOT` is NOT set for global hooks in `~/.claude/settings.json`.
+**Hooks/plugins reading user-level config must honor `CLAUDE_CONFIG_DIR`.** It's undocumented (not in Claude Code's env-vars/settings docs as of 2026-07) but honored in practice, and it *replaces* `~/.claude` rather than adding to it; it accepts a single dir or a `:`/`,`-separated list to search in order. Resolve as `$CLAUDE_CONFIG_DIR` (split on `[:,]`) or `[$HOME/.claude]`; don't hardcode `$HOME/.claude`, or config lookup silently breaks the day a user relocates their config dir. See `plugins/writing-tools/src/writing_tools/config.py`'s `_user_config_dirs()` for a working implementation (PR #102).
 
 ## Plugin Internal Structure
 
@@ -109,8 +49,6 @@ Each plugin follows this structure:
 plugins/{name}/
 ├── .claude-plugin/
 │   └── plugin.json       # Manifest with name, description (NO version - see Versioning)
-├── commands/
-│   └── {command}.md      # FLAT files: commands/commit.md (NOT commands/commit/COMMAND.md)
 ├── skills/
 │   └── {skill}/
 │       └── SKILL.md      # NESTED: skills/commit/SKILL.md
@@ -119,11 +57,18 @@ plugins/{name}/
 └── README.md
 ```
 
-**Critical distinction:**
-- **Commands**: Flat files → `commands/{name}.md`
-- **Skills**: Nested directories → `skills/{name}/SKILL.md`
+**User-invocable actions go in `skills/{name}/SKILL.md`.** Plugin `commands/{name}.md` files still show up as slash commands, but new work goes in skills, and an existing command gets converted when you next change it. The `description:` field in SKILL.md frontmatter is what triggers the skill, so write it as a "use when X" sentence.
 
-Commands are user-invocable wrappers that reference skills. Skills contain the actual workflow logic.
+### Naming Gotchas
+
+- **Skill names are globally unique across all installed plugins** (Claude Code surfaces skills by their bare `name:` slug, not `plugin:name`). Two plugins shipping a skill called `doctor` collide. Prefix the directory and `name:` field with the plugin name: `plugins/actually-lsp/skills/actually-lsp-doctor/SKILL.md` with `name: actually-lsp-doctor`, not `skills/doctor/SKILL.md` with `name: doctor`. Some existing plugins (agent-meta) ship generic-named skills and got away with it only because the names happened to be unique; don't rely on that for new plugins.
+- **Don't ship a `commands/{name}.md` with the same name as a `skills/{name}/SKILL.md`.** A same-name collision suppresses the SKILL.md content injection that normally follows a Skill tool invocation, forcing the model to grep/read the file manually or hallucinate its contents. If a skill already exists at `skills/{name}/`, either give any slash-command wrapper a different name or drop it entirely: direct Skill invocation via keyword match or `/plugin:skill-name` is sufficient. Slash-command wrappers pointing at skills are a legacy pattern from before skills were directly slash-callable.
+
+## claude.ai Skills
+
+Ports of Claude Code skills to claude.ai Skills (the chat product's format, uploaded as a zip by hand) live at `plugins/{name}/claude-ai-skills/{skill}/`. They are **not** plugin skills: no `plugin.json` or marketplace entry, not in the README table. Commits touching one still use the plugin's name as scope, so they still bump that plugin's version; that's expected.
+
+Details, the build script, and the porting checklist: [`docs/claude-ai-skill-porting.md`](docs/claude-ai-skill-porting.md)
 
 ## Versioning
 
@@ -141,29 +86,39 @@ chore: update deps               # → no bump
 
 Scope must match `[a-z0-9-]+` (lowercase letters, numbers, hyphens only).
 
+**`feat`, `fix`, and `perf` REQUIRE a scope** (they change a specific plugin). The scope is a plugin name, or `repo` for repo-wide changes. `chore`, `ci`, `docs`, `style`, `test`, `refactor`, `build`, and `revert` may omit the scope. Enforced by `scripts/check-commit-scope.sh`.
+
 **Valid scopes:**
 - `feat(git): ...` - single plugin name
 - `fix(ci-cd-tools): ...` - plugin with hyphens
-- `fix: ...` - no scope (for cross-cutting changes)
+- `feat(repo): ...` - repo-wide change that isn't plugin-specific (tooling, CI, scripts)
+- `docs: ...` / `chore: ...` - no scope (non-functional types may omit it)
 
 **Invalid scopes:**
+- `fix: ...` - bare `feat`/`fix`/`perf` without a scope is rejected (use `fix(repo): ...`)
 - `fix(ci-cd-tools,dev-tools): ...` - commas not allowed
 - `fix(CI-CD): ...` - uppercase not allowed
+- `fix(plugin): ...` / `chore(plugin): ...` - literal `plugin` is not a scope; use the actual plugin name (e.g. `chore(actually-lsp): ...`)
 
 For changes touching multiple plugins, either:
-1. Use no scope: `fix: use markdown links in skills`
+1. Use the `repo` scope: `fix(repo): use markdown links in skills`
 2. Make separate commits per plugin
 
-Version bumps happen automatically when PRs are approved.
+**Bump versions in your PR.** Run `./scripts/bump-version.sh --auto` to apply the bumps that conventional commits imply, then commit the result as `chore({plugin}): bump version to X.Y.Z` — `{plugin}` is the actual plugin name being bumped (e.g. `chore(actually-lsp): bump version to 0.7.1`), not the literal word `plugin`. The Version Check workflow blocks merge until pending bumps are applied.
 
 → Full details: [`docs/versioning.md`](docs/versioning.md)
+
+The root README's `## Plugins` table is generated from `marketplace.json` by
+`scripts/generate-plugin-table.sh`. Adding, removing, or re-describing a plugin means
+regenerating it (`./scripts/generate-plugin-table.sh`, or `bump-version.sh --auto`).
+The `plugin-list-check.yml` workflow blocks merge until the committed table matches.
 
 ## Documentation
 
 - [`docs/versioning.md`](docs/versioning.md) - How plugin versions are managed
-- `plugins/tool-routing/docs/route-discovery.md` - How routes are found and merged
-- `plugins/tool-routing/docs/tests/` - Test scenarios and baseline results
-- `plugins/tool-routing/docs/retrospectives/` - Investigation notes
+- [`docs/testing-plugins.md`](docs/testing-plugins.md) - Which test fits which layer, and how to run headless end-to-end checks
+- [`docs/claude-ai-skill-porting.md`](docs/claude-ai-skill-porting.md) - How claude.ai Skills (a separate product from Claude Code plugins) are structured and built
+- [`plugins/tool-routing/docs/route-discovery.md`](plugins/tool-routing/docs/route-discovery.md) - How routes are found and merged
 
 ## Skill Authoring
 
@@ -181,12 +136,15 @@ See `@references/index.md` for complete list.
 
 The `@path/to/file` import syntax is a CLAUDE.md-specific feature. In SKILL.md files, Claude reads linked files on demand using progressive disclosure.
 
-## Contributing
+### Description Tuning Has a Structural Ceiling
 
-1. Create a branch from `main`
-2. Make changes to plugin source in `plugins/{name}/`
-3. Test locally with appropriate env vars
-4. Commit using conventional format: `feat(plugin): description`
-5. Create PR - CI validates commits and reports required bumps
-6. Get PR approved - versions auto-bump
-7. Merge
+A skill's description controls whether Claude invokes it, but for some skills no amount of description tuning closes the gap: skills wrapping a CLI Claude already knows (`gh`, `kubectl`, `git`, `npm`), and even some skills wrapping nothing built-in, can sit at or near 0% recall on eval sets regardless of description quality. Claude defaults to handling the query with its own tools rather than reaching for the skill.
+
+If recall stays low across description revisions with no precision regression, the gap is structural, not a description bug. Cheapest fix first:
+
+1. **Name the skill in always-loaded context.** Measured 2026-08-14 on `second-brain:capture` (a novel workflow, not a wrapped CLI): with a pointer section in CLAUDE.md naming the skill, 70-100% recall; with that section removed and nothing else changed, 0/10, zero triggers, on direct prompts. The description may contribute close to nothing; the pointer can be the whole mechanism. For a plugin, put the pointer in the scaffolded CLAUDE.md template so it ships with the plugin rather than being hand-written per project. Caveat: the pointer only catches intents it names explicitly.
+2. **Hook-based intercept** (e.g. `PreToolUse` on the CLI command the skill wraps), reach for this only after the pointer, since it's new surface to maintain.
+3. **Real-use data.** Eval prompts may not match how users actually phrase requests; ship and watch.
+4. **Stop tuning the description** past this point; diminishing or zero returns.
+
+See `plugins/buildkite/skills/investigating-builds/evals/README.md` for the eval-loop mechanics this is layered on top of.

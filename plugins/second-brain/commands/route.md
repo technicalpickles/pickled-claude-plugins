@@ -7,6 +7,13 @@ allowed-tools:
   - Write(~/.claude/vaults/**/.routing-memory.md)
   - Edit(~/.claude/vaults/**/.routing-memory.md)
   - Bash(npx @techpickles/sb:*)
+  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/diagnose-sb.sh)
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: "python3 \"${CLAUDE_PLUGIN_ROOT}\"/hooks/check-sb-before-call.py"
 ---
 
 # Route Notes
@@ -15,24 +22,15 @@ Route notes from inbox to appropriate destinations in your vault.
 
 ## Step 1: Load Configuration
 
-Verify sb CLI availability:
-
-```bash
-npx @techpickles/sb --version
-```
-
-If this fails:
-```
-sb CLI is required but not available. Install Node.js and npm, then try again.
-Or install globally for faster execution: npm i -g @techpickles/sb
-```
-
-Load configuration:
+Load configuration directly - don't preflight-check sb availability first:
 
 ```bash
 npx @techpickles/sb config default
 npx @techpickles/sb config vaults
 ```
+
+If this fails, run `${CLAUDE_PLUGIN_ROOT}/scripts/diagnose-sb.sh` for a one-shot
+diagnosis rather than re-deriving the checks by hand.
 
 If no vault configured:
 ```
@@ -43,9 +41,9 @@ Use the symlink path `~/.claude/vaults/{name}` to Read vault files (e.g., `~/.cl
 
 Load skill references:
 - `second-brain:obsidian` for tool mechanics
-- `references/routing.md` for routing algorithm
-- `references/sb-cli.md` for sb command reference
-- `references/routing-memory.md` for routing correction format
+- `../skills/obsidian/references/routing.md` for routing algorithm
+- `../skills/obsidian/references/sb-cli.md` for sb command reference
+- `../skills/obsidian/references/routing-memory.md` for routing correction format
 
 ## Step 2: Identify Notes to Route
 
@@ -146,7 +144,7 @@ Store this context for Step 5 scoring.
 
 ## Step 5: Analyze and Score
 
-For each selected note, follow `references/routing.md` algorithm:
+For each selected note, follow `../skills/obsidian/references/routing.md` algorithm:
 
 1. **Extract signals** using sb:
 
