@@ -17,10 +17,21 @@ description: Use when a command mentions `av`, Automic Vault or automic-vault, w
 | Run a command that needs a secret | `av inject +NAME -- cmd args` |
 | Secret not saved yet | Ask the user to run `av save NAME` (or `av save --project-directory=. NAME`). You can't type it for them |
 | Tool already hardened (`gh`, `aws`, `docker`, `ssh`, git signing) | Run the tool normally. Approval happens behind it |
-| Why was something denied or slow | `av history --json --since 1h --no-pager` |
+| Why was something denied or slow | `av history --json --since 1h --no-pager`. Needs its own Approval: see [Reading history](#reading-history) |
 | Is hardening intact | `av doctor <tool>` |
 | Change how `av` notifies or presents (hide auto-approved noise, compact notifications) | `av settings list`, then `get` / `set`. Presentation only: policy and Approval methods are app-only. Quieting feedback needs the user's Approval. Details: [Presentation settings](https://github.com/automic-vault/automic-vault#presentation-settings) |
 | Does `av` cover tool X, or how do I do Y | `av hardeners --json` lists supported tools. Then `av help` and https://www.automicvault.com/docs/ (start at "Choosing a Mechanism"). Say "not sure yet" before "can't" |
+
+## Reading history
+
+`av history` is gated too. Unless your launcher holds an Authorization History Access grant ([domain language](https://github.com/automic-vault/automic-vault/blob/main/docs/domain-language.md#authorization-history-access)), every read needs its own Approval, so from an agent session it can sit for minutes with no output. With iPhone Approval on, it's waiting on the phone. An `av list` grant doesn't cover it.
+
+1. Before you run it, tell the user an Approval prompt is coming and why.
+2. Don't block on it blind: run it in the background, or give the call a timeout you chose (a couple of minutes).
+3. Silence means the prompt is unanswered, not that `av` is broken. Don't retry in a loop: each read is a new request.
+4. No answer: report the original error and say you couldn't read history.
+
+The grant is the user's to give, in the app's Settings. Suggest it if they're tired of the prompts.
 
 ## Errors
 
@@ -40,4 +51,4 @@ description: Use when a command mentions `av`, Automic Vault or automic-vault, w
 - Don't reach around it: `gh auth token`, `security find-generic-password`, `op read`, `GITHUB_TOKEN=$(...)`.
 - Don't weaken the setup to get unblocked: `--no-gpg-sign`, other SSH keys, credential-helper edits, `av unharden`.
 - Agents usually start at Read Only on hardened tools. A write that needs approval is a question for the user, not a bug.
-- Report the real error and what you checked. Don't pick "policy" or "locked" without `av history`.
+- Report the real error and what you checked. Don't pick "policy" or "locked" without `av history`; if you couldn't read it, say the cause is unknown.
