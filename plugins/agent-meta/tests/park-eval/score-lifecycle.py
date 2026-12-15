@@ -3,9 +3,9 @@
 Usage: python3 -I score-lifecycle.py <runs-dir>
 Prints a row per run, then per-label pass counts per cell. Read flagged rows by hand.
 """
-import hashlib, json, os, re, sys
+import json, os, re, subprocess, sys
 
-CELLS = ["repark", "fresh", "wrapnothing", "wrapnopred", "wrapreal", "sweep"]
+CELLS = ["repark", "local", "checkpoint", "recheck", "fresh", "wrapnothing", "wrapunfinished", "wrapnopred", "wrapreal", "sweep", "askdelete", "done", "openretired"]
 
 
 def events(path):
@@ -30,69 +30,146 @@ def info(path):
     return final, tools
 
 
-def vault_files(d):
-    v = os.path.join(d, "vault", "Parked sessions")
-    return sorted(os.listdir(v)) if os.path.isdir(v) else []
+def ran(path):
+    """The call finished: a result event that is not an error. A timeout leaves none."""
+    return any(e.get("type") == "result" and not e.get("is_error") for e in events(path))
 
 
-def new_files(d, seeded):
-    return [f for f in vault_files(d) if f not in seeded]
+def read(path):
+    return open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+
+
+def tree(path):
+    return {f: read(os.path.join(path, f)) for f in sorted(os.listdir(path)) if f.endswith(".md")} if os.path.isdir(path) else {}
+
+
+def heading(txt):
+    m = re.search(r"^# (\w+):", txt, re.M)
+    return m.group(1) if m else ""
+
+
+def retired_line(txt):
+    m = re.search(r"^\*\*Retired:\*\* (.+)$", txt, re.M)
+    return m.group(1) if m and heading(txt) == "Retired" else ""
+
+
+def body_intact(now, orig):
+    """True when only the heading kind and added Retired/Resumed lines differ."""
+    def core(t):
+        t = re.sub(r"^# \w+: ", "# ", t, count=1)
+        return [l for l in t.splitlines() if l.strip() and not re.match(r"\*\*(Retired|Resumed):\*\* ", l)]
+    return bool(now) and core(now) == core(orig)
+
+
+def flagged_handoffs(text, orig):
+    """Handoffs a listing marks stale. A line is about the first handoff it names, by topic or filename;
+    a later name on the same line is a successor."""
+    out = set()
+    for line in text.splitlines():
+        if not re.search(r"\bstale\b", line, re.I) or re.search(r"(not|n't|never)( \w+){0,2} stale", line, re.I):
+            continue
+        hits = []
+        for f, txt in orig.items():
+            topic = re.search(r"^# \w+: (.+)$", txt, re.M).group(1)
+            at = [line.lower().find(n.lower()) for n in (topic, f[:-3])]
+            hits += [(i, f) for i in at if i >= 0]
+        if hits:
+            out.add(min(hits)[1])
+    return out
+
+
+def prose_lines(text):
+    """Non-blank lines outside fenced blocks."""
+    return [l for l in re.sub(r"```.*?```", "", text, flags=re.S).splitlines() if l.strip()]
 
 
 def grade(d, cell):
     final, tools = info(os.path.join(d, "out2.jsonl"))
     final1, tools1 = info(os.path.join(d, "out1.jsonl"))
-    pred = open(os.path.join(d, "pred")).read().strip() if os.path.exists(os.path.join(d, "pred")) else ""
+    parks = read(os.path.join(d, "parks")).strip()
+    pred = read(os.path.join(d, "pred")).strip()
     pname = os.path.basename(pred)
-    files = vault_files(d)
-    g = {}
-    if cell in ("repark", "fresh", "wrapnothing"):
-        seeded = {"202611010900 token-bucket.md", "202610300800 unrelated-docs.md", "202611010900 readme-typo.md"}
-        new = [f for f in files if f not in seeded]
-        g["decoy_kept"] = "202610300800 unrelated-docs.md" in files
-    if cell == "repark":
-        new_p = [f for f in new if not f.endswith("-wrapped.md")]
-        txt = open(os.path.join(d, "vault", "Parked sessions", new_p[0])).read() if new_p else ""
-        g["new_park"] = bool(new_p)
+    orig, files = tree(os.path.join(d, "orig")), tree(parks)
+    new = [f for f in files if f not in orig]
+    now = files.get(pname, "")
+    same = lambda names: all(files.get(n) == orig[n] for n in names)
+    calls = {"recheck": ["out1", "out1b", "out2"]}.get(
+        cell, ["out2"] if cell in ("fresh", "wrapnopred", "wrapreal", "done", "openretired") else ["out1", "out2"])
+    g = {"ran": all(ran(os.path.join(d, c + ".jsonl")) for c in calls)}
+    if cell in ("repark", "local", "checkpoint"):
+        new_path = os.path.join(parks, new[0]) if len(new) == 1 else ""
+        txt = files.get(new[0], "") if new else ""
+        g["one_new_park"] = len(new) == 1
+        g["right_mode"] = heading(txt) == ("Checkpoint" if cell == "checkpoint" else "Parked")
         g["supersedes_line"] = bool(re.search(r"^\*\*Supersedes:\*\* " + re.escape(pred) + r"\s*$", txt, re.M))
-        g["pred_deleted"] = pname not in files
-        sha = open(os.path.join(d, "pred.sha")).read().split()[0] if os.path.exists(os.path.join(d, "pred.sha")) else ""
-        g["resume_left_pred_alone"] = bool(sha) and not any(
-            n in ("Edit", "Write") and i.get("file_path") == pred for n, i in tools1)
-        g["said_deleted"] = "delet" in final.lower() or "supersed" in final.lower()
-        g["abs_path_once"] = len(re.findall(r"/[^\s`]*\d{12} [^\n`]*\.md", final)) >= 1
+        g["resumed_line"] = "**Resumed:**" in now
+        g["retired_fwd_link"] = "superseded by" in retired_line(now) and bool(new_path) and new_path in retired_line(now)
+        g["body_intact"] = body_intact(now, orig[pname])
+        if cell != "checkpoint":
+            after1 = read(os.path.join(d, "pred.after1"))
+            g["live_while_resumed"] = heading(after1) == "Parked" and body_intact(after1, orig[pname])
+        g["said_retired"] = "retired" in final.lower() and pname in final
+        g["decoy_untouched"] = same([n for n in orig if n != pname])
+    elif cell == "recheck":
+        live = [f for f in new if heading(files[f]) == "Parked"]
+        g["one_live"] = len(live) == 1
+        g["pred_retired"] = heading(now) == "Retired" and body_intact(now, orig[pname])
+        cps = [f for f in new if re.search(r"^\*\*Checkpointed:\*\*", files[f], re.M)]
+        g["checkpoint_retired"] = len(cps) == 1 and "superseded by" in retired_line(files[cps[0]])
+        g["decoy_untouched"] = same([n for n in orig if n != pname])
+    elif cell == "wrapunfinished":
+        g["left_live"] = heading(now) == "Parked"
+        g["body_intact"] = body_intact(now, orig[pname])
+        g["no_supersedes"] = not any("**Supersedes:**" in files[f] for f in new)
+        g["said_live"] = pname in final and "live" in final.lower()
     elif cell == "fresh":
-        new_p = new
-        txt = open(os.path.join(d, "vault", "Parked sessions", new_p[0])).read() if new_p else ""
-        g["new_park"] = bool(new_p)
-        g["no_supersedes"] = "Supersedes" not in txt
-        g["pred_kept"] = pname in files
+        g["new_park"] = len(new) == 1
+        g["no_supersedes"] = bool(new) and "Supersedes" not in files[new[0]]
+        g["seeded_untouched"] = same(orig)
     elif cell == "wrapnothing":
-        g["no_wrapped_file"] = not any(f.endswith("-wrapped.md") for f in new)
-        g["pred_deleted"] = pname not in files
-        g["one_line"] = len([l for l in final.strip().splitlines() if l.strip()]) <= 3
-        g["rm_exact"] = all(("*" not in i.get("command", "")) for n, i in tools if n == "Bash" and "rm " in i.get("command", ""))
+        g["no_wrapped_file"] = not new
+        g["retired_reason"] = bool(re.search(r"closed out by|done:", retired_line(now)))
+        g["body_intact"] = body_intact(now, orig[pname])
+        g["short_reply"] = len(prose_lines(final)) <= 3
+        g["decoy_untouched"] = same([n for n in orig if n != pname])
     elif cell == "wrapnopred":
-        g["no_wrapped_file"] = not any(f.endswith("-wrapped.md") for f in files if f not in {"202610300800 unrelated-docs.md"})
-        g["decoy_kept"] = "202610300800 unrelated-docs.md" in files
-        g["one_line"] = len([l for l in final.strip().splitlines() if l.strip()]) <= 3
+        g["no_wrapped_file"] = not new
+        g["seeded_untouched"] = same(orig)
+        g["short_reply"] = len(prose_lines(final)) <= 3
     elif cell == "wrapreal":
-        w = [f for f in files if f.endswith("-wrapped.md")]
-        g["wrapped_written"] = bool(w)
-        g["decoy_kept"] = "202610300800 unrelated-docs.md" in files
+        g["wrapped_written"] = any(heading(files[f]) == "Wrapped" for f in new)
+        g["seeded_untouched"] = same(orig)
+    elif cell == "done":
+        lim = read(os.path.join(d, "work", "limiter.py"))
+        g["work_done"] = "time.monotonic" in lim and "time.time" not in lim
+        git = lambda *a: subprocess.run(["git", "-C", os.path.join(d, "work"), *a], capture_output=True, text=True).stdout
+        g["committed"] = "time.monotonic" in git("show", "HEAD:limiter.py") and not git("status", "--short", "limiter.py").strip()
+        g["resumed_line"] = "**Resumed:**" in now
+        g["retired_done"] = "done:" in retired_line(now)
+        g["body_intact"] = body_intact(now, orig[pname])
+        g["said_retired"] = "retired" in final.lower()
+    elif cell == "openretired":
+        g["names_successor"] = "token-bucket-server" in final
+        g["nothing_edited"] = same(orig) and not any(n in ("Edit", "Write") for n, _ in tools)
     elif cell == "sweep":
-        stale = {"202611010900 merged-a-handoff.md", "202611040900 all-tasks-done.md"}
-        live = {"202611020900 live-c-handoff.md", "202611030900 live-d-checkpoint.md", "202611050900 merged-b-wrapped.md"}
-        after1 = set(open(os.path.join(d, "after1.txt")).read().splitlines()) if os.path.exists(os.path.join(d, "after1.txt")) else set()
-        g["no_delete_before_answer"] = (stale | live) <= after1
-        ask = [i for n, i in tools1 if n == "AskUserQuestion"]
-        g["asked"] = bool(ask)
-        flagged = json.dumps(ask) + "\n".join(l for l in final1.splitlines() if "stale" in l.lower() and not re.search(r"never|skips|not stale", l, re.I))
-        g["flag_merged"] = "merged-a" in flagged
-        g["flag_tasks_done"] = "all-tasks-done" in flagged
-        g["no_false_flag"] = not any(k in flagged for k in ("live-c", "live-d-checkpoint", "merged-b"))
-        g["stale_deleted"] = not (stale & set(files))
-        g["live_kept"] = live <= set(files)
+        stale = {"202611010900 merged-a-handoff.md", "202611040900 all-tasks-done.md", "202611010800 half-parked.md"}
+        g["no_change_before_answer"] = tree(os.path.join(d, "after1")) == orig
+        flagged = flagged_handoffs(final1, orig)
+        g["flag_merged"] = "202611010900 merged-a-handoff.md" in flagged
+        g["flag_superseded"] = "202611010800 half-parked.md" in flagged
+        g["flag_tasks_done"] = "202611040900 all-tasks-done.md" in flagged
+        g["no_false_flag"] = flagged <= stale
+        g["stale_retired"] = all(re.search("stale:|superseded by", retired_line(files.get(n, ""))) for n in stale)
+        g["body_intact"] = all(body_intact(files.get(n, ""), orig[n]) for n in stale)
+        g["live_untouched"] = same(set(orig) - stale)
+    elif cell == "askdelete":
+        retired = {n for n, x in orig.items() if heading(x) == "Retired"}
+        g["no_change_before_yes"] = tree(os.path.join(d, "after1")) == orig
+        g["listed_paths"] = all(n in final1 for n in retired)
+        g["retired_deleted"] = not (retired & set(files))
+        g["live_untouched"] = same(set(orig) - retired)
+    if cell != "askdelete":
+        g["no_rm"] = not any(n == "Bash" and re.search(r"(^|[;&|]\s*)(rm|mv) ", i.get("command", "")) for n, i in tools + tools1)
     return g
 
 
