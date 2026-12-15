@@ -3,6 +3,12 @@
 HOOK="$BATS_TEST_DIRNAME/../hooks/block-unresolved-caveats.sh"
 FIXTURE="$BATS_TEST_DIRNAME/fixtures/open-problems-reply.txt"
 
+setup() {
+  export PICKLESTACK_STOP_GUARD_LOG="$BATS_TEST_TMPDIR/logs/stop-guard.log"
+  export TMPDIR="$BATS_TEST_TMPDIR/tmp"
+  mkdir -p "$TMPDIR"
+}
+
 payload() {
   jq -n --arg m "$1" --argjson a "${2:-false}" \
     '{hook_event_name: "Stop", stop_hook_active: $a, last_assistant_message: $m}'
@@ -59,4 +65,58 @@ run_hook() {
   run_hook "not json"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
+}
+
+@test "allows asking before opening a PR" {
+  run_hook "$(payload "Committed locally. Want me to open a PR?")"
+  [ -z "$output" ]
+}
+
+@test "allows asking before commenting" {
+  run_hook "$(payload "Drafted the reply. Want me to comment on the thread?")"
+  [ -z "$output" ]
+}
+
+@test "allows asking before sending an email" {
+  run_hook "$(payload "Summary is ready. Should I email it to the team?")"
+  [ -z "$output" ]
+}
+
+@test "allows asking before creating an issue" {
+  run_hook "$(payload "That is a separate bug. Want me to create an issue for it?")"
+  [ -z "$output" ]
+}
+
+@test "a block appends one line with a timestamp and the matched line" {
+  run_hook "$(payload "Done. Want me to run the tests now?")"
+  echo "$output" | jq -e '.decision == "block"'
+  [ "$(wc -l < "$PICKLESTACK_STOP_GUARD_LOG" | tr -d ' ')" -eq 1 ]
+  grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z	Done\. Want me to run the tests now\?$' "$PICKLESTACK_STOP_GUARD_LOG"
+}
+
+@test "each block appends its own line" {
+  run_hook "$(payload "Want me to run the tests now?")"
+  run_hook "$(payload "I did not run the integration suite.")"
+  [ "$(wc -l < "$PICKLESTACK_STOP_GUARD_LOG" | tr -d ' ')" -eq 2 ]
+}
+
+@test "a pass-through writes no log line" {
+  run_hook "$(payload "Fixed it, all tests pass.")"
+  run_hook "$(payload "Want me to run the tests now?" true)"
+  [ ! -e "$PICKLESTACK_STOP_GUARD_LOG" ]
+}
+
+@test "an unwritable log path still blocks and exits 0" {
+  export PICKLESTACK_STOP_GUARD_LOG="/dev/null/nope/stop-guard.log"
+  run_hook "$(payload "Want me to run the tests now?")"
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.decision == "block"'
+}
+
+@test "falls back to TMPDIR when the log path is unwritable" {
+  export PICKLESTACK_STOP_GUARD_LOG="/dev/null/nope/stop-guard.log"
+  export TMPDIR="$BATS_TEST_TMPDIR/tmp"
+  mkdir -p "$TMPDIR"
+  run_hook "$(payload "Want me to run the tests now?")"
+  [ "$(wc -l < "$TMPDIR/picklestack-stop-guard.log" | tr -d ' ')" -eq 1 ]
 }

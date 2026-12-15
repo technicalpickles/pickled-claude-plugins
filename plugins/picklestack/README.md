@@ -31,7 +31,8 @@ It prints nothing and exits 0 when no index is found, when `jq` is missing, or o
 
 - Blocks once per turn: it passes through when `stop_hook_active` is set, so it cannot loop.
 - Lines that explain what blocked the check ("because", "blocked", "denied", "sandbox") pass.
-- Questions that mention an irreversible action (push, merge, deploy, delete, publish, send) pass.
+- Questions that mention an irreversible or outward-facing action (push, merge, deploy, delete, publish, send, open a PR, comment, email, create an issue, ticket) pass.
+- Each block appends one line (UTC timestamp, tab, first matched line) to `~/.cache/picklestack/stop-guard.log`, so you can review real hits and tune the phrases. `PICKLESTACK_STOP_GUARD_LOG` overrides the path. Where that path is not writable (a sandboxed role), the line goes to `$TMPDIR/picklestack-stop-guard.log` instead. A log failure never affects the hook.
 - `PICKLESTACK_STOP_GUARD=off` disables it.
 - It is a phrase heuristic, so expect an occasional false positive. The cost is one extra turn.
 
