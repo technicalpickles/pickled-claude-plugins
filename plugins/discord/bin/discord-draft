@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#
+# discord-draft -- copy a Discord message to the clipboard and open its channel
+# in Chrome. It never sends: a person pastes and presses Enter. Discord bans
+# accounts for automated sending, so don't add a send option.
+
+set -euo pipefail
+
+usage() {
+  cat << 'EOF'
+usage: discord-draft <server-id> <channel-id> < draft.txt
+
+Copy the draft on stdin to the clipboard and open the channel in Google Chrome.
+Nothing is sent. A thread's ID works as the channel ID.
+EOF
+}
+
+fail() {
+  echo "discord-draft: $1" >&2
+  exit 2
+}
+
+case "${1:-}" in
+  -h | --help) usage; exit 0 ;;
+esac
+
+[ $# -eq 2 ] || { usage >&2; exit 2; }
+for id in "$1" "$2"; do
+  case "$id" in
+    '' | *[!0-9]*) fail "'$id' is not a Discord ID (digits only)" ;;
+  esac
+done
+
+# pbcopy garbles emoji outside a UTF-8 locale, which agent shells often lack.
+export LC_ALL=en_US.UTF-8
+
+draft="$(cat)"
+[ -n "${draft//[[:space:]]/}" ] || fail "the draft on stdin is empty"
+
+printf '%s' "$draft" | pbcopy
+open -a "Google Chrome" "https://discord.com/channels/$1/$2"
+
+if [ ${#draft} -gt 2000 ]; then
+  echo "Warning: ${#draft} characters. Discord's limit is 2000 without Nitro."
+fi
+echo "Copied to the clipboard and opened the channel in Chrome. Not sent: paste it and press Enter."
