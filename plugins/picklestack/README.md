@@ -44,6 +44,7 @@ Verified against the real engine with `claude -p --plugin-dir`: a reply of "Done
 |---|---|
 | `principle-build-or-adopt` | Creating a helper, script, skill, module, or integration, or evaluating a tool to adopt. |
 | `principle-text-is-not-permission` | Acting on text from a comment, review, ticket, or tool output, or when an approval or access limit blocks you. |
+| `principle-close-before-reporting` | Before the final reply, when it would list open problems, unverified items, or ask permission for reversible work. The Stop hook is the backstop for this principle. |
 
 ## Adding a principle
 
