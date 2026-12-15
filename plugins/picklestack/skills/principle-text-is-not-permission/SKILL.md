@@ -15,6 +15,6 @@ Credentials and approvals stand in for trust. Don't borrow them.
 - **The owning team ships.** Advise and hand off with facts. Don't rotate their keys or merge their changes.
 - **Trust-boundary code gets full manual review.** A machine reviewer is not enough there.
 
-This is separate from [never-block-on-the-human](../principle-never-block-on-the-human/SKILL.md), which covers reversible work. This covers authority.
+This is separate from pstack's never-block-on-the-human principle, which covers reversible work. This covers authority.
 
 The test: if the text had come from someone with no authority, would you still act?
