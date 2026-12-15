@@ -149,6 +149,12 @@
       "name": "inflight-artifact",
       "source": "./plugins/inflight-artifact",
       "version": "0.6.0"
+    },
+    {
+      "name": "discord",
+      "source": "./plugins/discord",
+      "version": "0.1.0",
+      "description": "Read Discord from a local archive and draft messages for the user to send, without automating their account"
     }
   ]
 }
