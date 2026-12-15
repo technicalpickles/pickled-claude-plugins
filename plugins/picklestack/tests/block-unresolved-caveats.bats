@@ -1,11 +1,9 @@
 #!/usr/bin/env bats
-# Tests for the Stop hook that blocks once on unresolved caveats.
 
 HOOK="$BATS_TEST_DIRNAME/../hooks/block-unresolved-caveats.sh"
 FIXTURE="$BATS_TEST_DIRNAME/fixtures/open-problems-reply.txt"
 
 payload() {
-  # payload <message> [stop_hook_active]
   jq -n --arg m "$1" --argjson a "${2:-false}" \
     '{hook_event_name: "Stop", stop_hook_active: $a, last_assistant_message: $m}'
 }

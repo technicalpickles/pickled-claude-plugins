@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Stop hook: block once when the final reply lists unresolved caveats or asks
-# permission for follow-up work the agent could have done. Prints nothing and
-# exits 0 on any problem, when the hook already blocked once this turn
-# (stop_hook_active), or when PICKLESTACK_STOP_GUARD=off.
+# Stop hook: block once when the final reply lists unresolved caveats or asks permission for reversible work.
 
 set -u
 
@@ -14,12 +11,9 @@ input="$(cat 2>/dev/null)" || exit 0
 msg="$(printf '%s' "$input" | jq -r '.last_assistant_message // empty' 2>/dev/null)"
 [ -n "$msg" ] || exit 0
 
-# A line is a hit when it lists an unchecked item, or asks permission for work.
 caveat='open problems?|still open|not (yet )?(verified|tested|checked|investigated|run)|unverified|untested|(did not|didn.t|have not|haven.t|never|could not|couldn.t) (run|verify|test|check|investigate)'
 ask="want me to|should i |shall i |would you like me to|do you want me to|let me know if you.d like me to"
-# Asking before irreversible or outward-facing actions is correct.
 irreversible='push|merge|deploy|delete|publish|force|drop |release|send |post '
-# A line that explains what blocked the check is already a proper report.
 explained='because|blocked|denied|sandbox|needs your decision|needs your call'
 
 hits=""
