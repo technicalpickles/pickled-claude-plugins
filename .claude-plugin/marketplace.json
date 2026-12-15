@@ -155,6 +155,12 @@
       "source": "./plugins/picklestack",
       "version": "0.1.0",
       "description": "Extra principle skills for pstack's poteto-mode, plus a UserPromptSubmit hook that injects an index of them. Additive to pstack; requires pstack"
+    },
+    {
+      "name": "discord",
+      "source": "./plugins/discord",
+      "version": "0.1.0",
+      "description": "Read Discord from a local archive and draft messages for the user to send, without automating their account"
     }
   ]
 }

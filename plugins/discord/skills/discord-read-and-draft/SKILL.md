@@ -1,0 +1,66 @@
+---
+name: discord-read-and-draft
+description: Use when a task involves Discord in any way - finding, reading or summarizing what someone said in a server, channel, thread or DM, catching up on a community, or writing, replying to, posting or sending a Discord message as the user. Also use when considering a Discord bot, MCP server, client, export tool or UI automation, or when a command mentions discrawl or discord-draft.
+---
+
+# Discord: read and draft
+
+Read Discord from the `discrawl` archive on this Mac. To post, draft the message and hand it over with `discord-draft`. The user pastes and sends it themself.
+
+## Find the IDs
+
+Server and channel names live in the user's vault, because the archive mostly stores numbers. Get the vault path from `npx @techpickles/sb vault info`, then:
+
+- **Server and channel IDs:** the note whose filename contains `discord-server-and-channel-names`. It also says how sure each name is.
+- **What a community is, who is in it, which channels matter:** `grep -rl '^discord-id:' "<vault>" --include='*.md'`
+
+Then go by what you found:
+
+| Found | Do |
+|---|---|
+| Server and channel | Carry on. Say so if the name is marked `guess` |
+| Server, but not that channel | Ask the user which channel they mean |
+| No such server, no note, no `discrawl`, or an empty archive | Load the `discord-setup` skill now, before searching further. It adds the missing piece |
+
+## Read
+
+```bash
+discrawl wiretap                                         # refresh first
+discrawl search --guild <server-id> "two words"
+discrawl messages --channel <channel-id> --last 30       # or --days 7
+discrawl messages --dm --last 30                         # DMs
+```
+
+The archive only holds what Discord Desktop cached on this Mac, meaning channels the user opened there. When you report back:
+
+- Give the date of the newest message you found.
+- Report an empty result as "not in the archive". The message may still exist in Discord.
+- For "what did I miss?", say that channels the user hasn't opened are missing.
+
+**Live channel:** when the user asks you to look at Discord itself, open that one channel in their signed-in Chrome with the Claude in Chrome tools and read what loads. If the archive falls short and they haven't asked for that, offer it. Opening a channel marks it read. Read only: no long scrolling back, exporting, reacting or typing.
+
+## Post
+
+1. Write the draft in the user's voice (use their writing-voice skill if there is one) and show it in your reply.
+2. Find the server and channel IDs.
+3. Hand it over:
+
+   ```bash
+   discord-draft <server-id> <channel-id> <<'EOF'
+   the message
+   EOF
+   ```
+
+   It copies the draft to the clipboard and opens the channel in Chrome.
+4. Tell the user it's copied and not sent, and to paste it and press Enter.
+
+## Never send for the user
+
+Discord forbids automating a personal account. People have been locked out after one message sent through another client, and some accounts were suspended. This holds when the user says "just send it", is away, or has Discord already open. Run `discord-draft`, say it's waiting for them, and say why you didn't send it. If it's urgent, suggest they send it from their phone and put the text in your reply.
+
+| Tempting | Why not |
+|---|---|
+| Type or press Enter in the Discord app or web page (AppleScript, computer use, Chrome) | It's still automated sending |
+| Call Discord's API with the user's login, or read Discord's `Local Storage` or cookies | That's the login token. Using it gets accounts suspended |
+| Install a third-party client, MCP server, bridge or exporter that logs in as the user | Same token, same risk, even read-only |
+| Set up a bot or webhook instead | It posts as the bot, not the user. Only if they ask for one |
