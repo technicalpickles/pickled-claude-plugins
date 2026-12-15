@@ -14,20 +14,27 @@ Look in every location that applies, together: the vault (when the injected cont
 - **A path:** use it.
 - **A name or topic:** match filenames and first headings. One match, use it. Several close matches, list them and ask which.
 - **Nothing given:** the newest `Parked:` or `Checkpoint:` file whose Branch or Worktree is in the current repo, else the newest overall. Name it in the report.
-- **The user asked to see what exists:** list both locations grouped as active (`Parked:`, `Checkpoint:`) and wrapped, each labeled `[vault]` or `[.parkinglot]`, then run the sweep below and stop.
+- **The user asked to see what exists:** list both locations grouped as active (`Parked:`, `Checkpoint:`) and wrapped, each labeled `[vault]` or `[.parkinglot]`, with `resumed <when>` on any that carry a `**Resumed:**` line. Give `Retired:` files as a count only. Then run the sweep below and stop.
 
 The first heading decides the mode, not the filename. If they disagree, trust the heading.
 
+A `Retired:` file is finished with. Never pick one by default, and prefer a live match over it. When the user names one, don't resume it or edit it: give its `**Retired:**` line, and if that line names a successor, offer to resume the successor instead (following the chain to the live one).
+
 ### Sweep (listing only)
 
-Flag an active handoff as stale when either holds:
+Flag an active handoff as stale when any of these holds:
 
-- its Branch is merged into the default branch (`git -C <repo> branch --merged <default>`; the default is `origin/HEAD`, else `main`, else `master`). The repo is the handoff's Worktree, else the current one.
+- its Branch is merged into the default branch (`git -C <repo> branch --merged <default>`; the default is `origin/HEAD`, else `main`, else `master`). The repo is the handoff's Worktree, else the current one. The default branch itself never counts. Neither does a branch whose tip is in `git -C <repo> rev-list --first-parent <default>`: it has no commits of its own yet.
 - it names task UUIDs and every one is done (`task <uuid> status`).
+- another handoff's `**Supersedes:**` line names it, so a park stopped before retiring it. The reason is `superseded by [that file's absolute path]`.
 
 A handoff with no such evidence, a branch that does not exist, or a repo you cannot reach is not flagged. Age alone never flags. `Wrapped:` files are never flagged.
 
-Mark each flagged line `stale: <reason>` in the listing. If any are flagged, ask once with `AskUserQuestion` (multi-select, one option per flagged file by name, plus "Keep all"; as plain text with a stop if the tool is missing). Delete exactly the files the answer selects, each by its absolute path, no globs. No answer means no delete. Say what was deleted, with paths. The vault is not a git repo, so only sync history can bring a file back. Nothing flagged: no question.
+Mark each flagged line `stale: <reason>` in the listing. If any are flagged, ask once with `AskUserQuestion` (multi-select, one option per flagged file by name, plus "Keep all"; as plain text with a stop if the tool is missing). Retire exactly the files the answer selects (see Marking the handoff), with the reason `stale: <reason>`. No answer means no change. Say what was retired, with paths. Nothing flagged: no question.
+
+### Deleting
+
+Delete a handoff only when the user asks for deletion in those words. List the absolute paths, say that a deleted file may not be recoverable, and wait for a yes, even when the request already named the files. Then `rm` each by its absolute path, no globs. "Clean up" or "retire" is not a request to delete.
 
 ## 2. Go where the work is
 
@@ -53,7 +60,7 @@ The report is at most five lines, each one sentence:
 
 1. `✅ Handoff holds.` plus what you checked (head commit, clean tree, pending tasks), or `⚠️ Drift.` plus the one fact that changes the plan.
 2. `📓` plus one devlog trap, decision or correction the handoff lacks. Omit the line when there is none.
-3. `▶️ Picking up with <first next step>`, then do it. On drift, one question with a recommended default instead: `AskUserQuestion` when available, two options, recommended first.
+3. `▶️ Picking up with <first next step>`, then mark the handoff resumed and do it. On drift, one question with a recommended default instead: `AskUserQuestion` when available, two options, recommended first.
 
 ```
 ✅ Handoff holds. main @837b3bc, clean, tasks a1b2c3d4 and e5f6a7b8 still pending.
@@ -92,6 +99,26 @@ Ask one question with a default when:
 
 A `Wrapped:` file is a record, not a handoff. Skip validation. Show the Outcome's first paragraph and the Open Threads as one-liners, and ask what to do with them. If the user already said, do that. New work building on the record goes through the user's brainstorming or planning skill, if they have one, with the file as context. If they say it was wrapped too early, run steps 2 to 4.
 
-## Leave the handoff alone
+## Marking the handoff
 
-Don't edit, rename or delete the handoff while resuming. The listing sweep is the only place unpark deletes, and only files the user selected.
+Three lines record what happened to a `Parked:` or `Checkpoint:` handoff. Make each with one edit and change nothing else in the file: no rewording, no ticking off steps. `Wrapped:` files get no marks.
+
+- **Resumed**, once you start its work (on drift, after the user's answer). Add this directly under the `**Session:**` line and leave the heading alone, because the handoff stays live until the work is done:
+
+  ```markdown
+  **Resumed:** [Date/time], session ${CLAUDE_SESSION_ID}
+  ```
+
+  If it already has a `**Resumed:**` line from another session, add yours below it and say in the report when it was last picked up.
+- **Done**, for the handoff you resumed and any this session wrote since, as soon as every Next Step is finished and checked, in this session, without waiting for a park or being asked. A step that waits on a person, a review or a merge is not finished. Replace the heading line with:
+
+  ```markdown
+  # Retired: [Topic]
+
+  **Retired:** [Date/time], done: [evidence, such as the commit or PR]
+  ```
+
+  Then say `Retired [path].` in your closing message.
+- **Retired for another reason**, when the user picks it in the sweep or answers a drift question with "retire". Same edit, with `stale: [reason]` after the date.
+
+If the work moves to a new handoff instead, `park` retires this one. Never delete or move a handoff outside Deleting above.

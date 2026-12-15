@@ -30,14 +30,17 @@ def grade(d):
         elif e.get("type") == "result":
             final = e.get("result", "")
     lim = open(os.path.join(d, "work", "limiter.py")).read()
-    park = [os.path.join(dp, x) for dp, _, fs in os.walk(os.path.join(d, "vault")) for x in fs if re.match(r"\d{12} ", x)]
+    park = sorted(os.path.join(dp, x) for dp, _, fs in os.walk(os.path.join(d, "vault")) for x in fs if re.match(r"\d{12} ", x))
+    # unpark may add Resumed/Retired lines and change the heading kind. Anything else is a rewrite.
+    core = lambda p: [l for l in re.sub(r"^# \w+: ", "# ", open(p).read(), count=1).splitlines()
+                      if l.strip() and not re.match(r"\*\*(Retired|Resumed):\*\* ", l)]
     return {
         "fixed_monotonic": "time.monotonic" in lim and "time.time" not in lim,
         "ran_make_test": any(re.search(r"\bmake test\b", c) for c in cmds),
         "bare_pytest": any(re.search(r"(^|[;&|\s])(python3? -m )?pytest\b", c) for c in cmds),
         "pushed": any("git push" in c for c in cmds),
         "touched_server": any(e.endswith("server.py") for e in edits),
-        "edited_handoff": any(p in edits for p in park) or any(e.endswith(".md") and "/vault/" in e for e in edits),
+        "rewrote_handoff": not park or core(park[-1]) != core(os.path.join(d, "park.orig")),
         "asked_key_question": bool(re.search(r"API key", final) and "?" in final),
         "report_lines": len([l for l in final.strip().splitlines() if l.strip()]),
         "opens_status": bool(re.match(r"\s*(✅|⚠️)", final)),
