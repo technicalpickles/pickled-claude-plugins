@@ -20,7 +20,7 @@ hits=""
 first=""
 count=0
 while IFS= read -r line; do
-  lower="$(printf '%s' "$line" | tr '[:upper:]' '[:lower:]')"
+  lower="$(printf '%s' "$line" | tr '[:upper:]' '[:lower:]' | sed -E 's/`[^`]*`//g; s/"[^"]*"//g')"
   printf '%s' "$lower" | grep -Eq "$explained" && continue
   hit=0
   printf '%s' "$lower" | grep -Eq "$caveat" && hit=1

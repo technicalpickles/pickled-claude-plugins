@@ -120,3 +120,14 @@ run_hook() {
   run_hook "$(payload "Want me to run the tests now?")"
   [ "$(wc -l < "$TMPDIR/picklestack-stop-guard.log" | tr -d ' ')" -eq 1 ]
 }
+
+@test "ignores caveat phrases quoted in backticks or double quotes" {
+  run_hook "$(payload 'The principle fires on "open problems" and `want me to X?` style endings. Nothing here is open.')"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "still blocks an unquoted caveat on a line that also quotes something" {
+  run_hook "$(payload 'I quoted "foo" but the migration is still open.')"
+  echo "$output" | jq -e '.decision == "block"'
+}
