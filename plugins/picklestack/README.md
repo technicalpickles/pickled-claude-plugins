@@ -25,6 +25,18 @@ pstack's `principle-*` skills are short one-rule skills. `/poteto-mode` finds th
 
 It prints nothing and exits 0 when no index is found, when `jq` is missing, or on any error. It uses bash, standard utilities, and `jq`. No network.
 
+## Stop hook: block once on unresolved caveats
+
+`hooks/block-unresolved-caveats.sh` runs on `Stop`. When the final reply lists an unchecked item ("open problems", "did not run", "unverified") or asks permission for follow-up work ("want me to ..."), it blocks once and tells the model to run or fix each reversible item first. An item stays only when something blocks it or it needs the user's decision.
+
+- Blocks once per turn: it passes through when `stop_hook_active` is set, so it cannot loop.
+- Lines that explain what blocked the check ("because", "blocked", "denied", "sandbox") pass.
+- Questions that mention an irreversible action (push, merge, deploy, delete, publish, send) pass.
+- `PICKLESTACK_STOP_GUARD=off` disables it.
+- It is a phrase heuristic, so expect an occasional false positive. The cost is one extra turn.
+
+Verified against the real engine with `claude -p --plugin-dir`: a reply of "Done. Want me to run the tests now?" was blocked, and the model ran the tests instead of asking.
+
 ## Principles
 
 | Skill | Apply when |
