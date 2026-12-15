@@ -30,6 +30,7 @@ A mocked engine only knows what you told it. It cannot tell you the skill name a
 - **Give directories outside the cwd with `--add-dir`, and keep scratch files inside the working directory.** Headless runs block `cat` and redirects elsewhere.
 - **Separate deterministic checks from model-dependent ones.** "The line reached the model" is deterministic. "The file landed where the vault says" depends on the model, so rerun a failure once before calling it a regression.
 - **Use a scratch vault, directory and settings.** Never point a test at your real data.
+- **Start the run outside any agent sandbox, from a clean env.** A `claude -p` launched from a sandboxed agent shell, or from an unsandboxed one that still inherits the parent's env, can fail with `sandbox_apply: Operation not permitted`, or with EPERM on the plugin data and cache dirs. Run it in a detached tmux session started with `env -i HOME PATH USER TERM`, write the output to a file, and read it from there.
 
 ## Worked example
 
