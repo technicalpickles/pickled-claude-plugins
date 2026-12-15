@@ -14,7 +14,13 @@ Server and channel names live in the user's vault, because the archive mostly st
 - **Server and channel IDs:** the note whose filename contains `discord-server-and-channel-names`. It also says how sure each name is.
 - **What a community is, who is in it, which channels matter:** `grep -rl '^discord-id:' "<vault>" --include='*.md'`
 
-Say so if the name you matched is marked `guess`. If nothing matches, ask the user which channel they mean.
+Then go by what you found:
+
+| Found | Do |
+|---|---|
+| Server and channel | Carry on. Say so if the name is marked `guess` |
+| Server, but not that channel | Ask the user which channel they mean |
+| No such server, no note, no `discrawl`, or an empty archive | Load the `discord-setup` skill now, before searching further. It adds the missing piece |
 
 ## Read
 
