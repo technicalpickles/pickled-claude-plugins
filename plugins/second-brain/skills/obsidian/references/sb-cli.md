@@ -16,6 +16,8 @@ PATH (install: `mise use -g npm:@techpickles/sb` or `npm i -g @techpickles/sb`),
 full path, so the `Bash(sb-run:*)` allow rule matches. Don't check for `sb` yourself or
 call `sb` or `npx` directly.
 
+The plugin needs `sb` at or above the version in `SB_MIN_VERSION` (plugin root). `scripts/diagnose-sb.sh`, run by the hook, flags an older one. Raise the file in the same PR that starts using a newer `sb` command, flag or fix.
+
 ## Don't Preflight-Check Availability
 
 Don't run `sb --version` (or similar) before the "real" sb call in a flow just to

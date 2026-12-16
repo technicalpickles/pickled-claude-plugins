@@ -9,6 +9,32 @@
 # one call for the rare case sb actually breaks.
 set -uo pipefail
 
+# Oldest sb release the skills and commands work with. Raise it in the same PR that starts
+# using a newer sb feature or fix.
+min_file="$(dirname "$0")/../SB_MIN_VERSION"
+min_version=$(tr -d '[:space:]' < "$min_file" 2>/dev/null || true)
+
+# version_lt A B: true when A is an older x.y.z than B.
+version_lt() {
+  local IFS=.
+  local -a a=($1) b=($2)
+  local i
+  for i in 0 1 2; do
+    if (( ${a[i]:-0} < ${b[i]:-0} )); then return 0; fi
+    if (( ${a[i]:-0} > ${b[i]:-0} )); then return 1; fi
+  done
+  return 1
+}
+
+too_old() {
+  # too_old VERSION WHERE: report and exit 1 when VERSION is below the minimum.
+  if [[ -n "$min_version" ]] && version_lt "$1" "$min_version"; then
+    echo "sb $1 ($2) is older than the $min_version this plugin needs."
+    echo "Upgrade it: mise upgrade npm:@techpickles/sb, or npm i -g @techpickles/sb."
+    exit 1
+  fi
+}
+
 if command -v sb >/dev/null 2>&1; then
   version_output=$(sb --version 2>&1)
   sb_status=$?
@@ -17,6 +43,7 @@ if command -v sb >/dev/null 2>&1; then
     echo "$version_output"
     exit 1
   fi
+  too_old "$version_output" "$(command -v sb)"
   echo "sb CLI looks fine (version: $version_output, binary on PATH)."
   exit 0
 fi
@@ -44,5 +71,6 @@ if [[ "$version_output" == "$npm_version" ]]; then
   exit 1
 fi
 
+too_old "$version_output" "via npx"
 echo "sb CLI looks fine (version: $version_output, via npx)."
 echo "The failure you hit is something else - check that command's own error output."
