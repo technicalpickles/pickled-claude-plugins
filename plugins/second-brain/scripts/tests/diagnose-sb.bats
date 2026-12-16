@@ -57,21 +57,11 @@ SCRIPT_EOF
   [[ "$output" == *"0.4.1"* ]]
 }
 
-@test "bare sb call with no sb on PATH reports the npx fallback and exits 1" {
-  write_fake npx 0 "0.4.1"
-  write_fake npm 0 "11.9.0"
-
-  run "$SCRIPT" --bare
-
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"npx @techpickles/sb <command>"* ]]
-}
-
 @test "uses the sb binary on PATH when present" {
   write_fake sb 0 "0.8.0"
   write_fake npx 1 "npx should not be reached"
 
-  run "$SCRIPT" --bare
+  run "$SCRIPT"
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"binary on PATH"* ]]

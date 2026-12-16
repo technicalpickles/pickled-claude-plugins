@@ -10,6 +10,12 @@ sb <command> [options]
 
 All sb commands output JSON for structured parsing.
 
+`sb` is the binary on PATH (install: `mise use -g npm:@techpickles/sb` or
+`npm i -g @techpickles/sb`). Always write `sb <command>`. When no `sb` is on PATH, the
+skills' PreToolUse hook rewrites the call to `npx @techpickles/sb <command>` before it
+runs, and scripts use `scripts/sb-run.sh`, which does the same resolution. Don't check
+ahead of time or retry by hand.
+
 ## Don't Preflight-Check Availability
 
 Don't run `sb --version` (or similar) before the "real" sb call in a flow just to

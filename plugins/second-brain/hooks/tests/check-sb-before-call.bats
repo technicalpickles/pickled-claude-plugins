@@ -60,18 +60,32 @@ SCRIPT_EOF
   [ -z "$output" ]
 }
 
-@test "checks bare sb calls and passes --bare to the diagnostic" {
-  cat > "$FAKE_ROOT/scripts/diagnose-sb.sh" <<'SCRIPT_EOF'
-#!/usr/bin/env bash
-echo "args: $*"
-exit 1
-SCRIPT_EOF
-  chmod +x "$FAKE_ROOT/scripts/diagnose-sb.sh"
+@test "rewrites a bare sb call to npx when sb isn't on PATH" {
+  write_fake_diagnose 1 "should never run"
+  NO_SB_PATH="$(mktemp -d)"
+  printf '%s' '{"tool_input": {"command": "sb vault info && sb config default"}}' > "$FAKE_ROOT/in.json"
 
-  run bash -c "echo '{\"tool_input\": {\"command\": \"sb vault info\"}}' | CLAUDE_PLUGIN_ROOT='$FAKE_ROOT' python3 '$HOOK'"
+  PATH="$NO_SB_PATH:/usr/bin:/bin" CLAUDE_PLUGIN_ROOT="$FAKE_ROOT" run python3 "$HOOK" < "$FAKE_ROOT/in.json"
 
+  rm -rf "$NO_SB_PATH"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"args: --bare"* ]]
+  [[ "$output" == *'"updatedInput"'* ]]
+  [[ "$output" == *"npx @techpickles/sb vault info && npx @techpickles/sb config default"* ]]
+}
+
+@test "leaves a bare sb call to the diagnostic when sb is on PATH" {
+  write_fake_diagnose 1 "sb is on PATH but broken"
+  FAKE_BIN="$(mktemp -d)"
+  printf '#!/bin/sh\nexit 0\n' > "$FAKE_BIN/sb"
+  chmod +x "$FAKE_BIN/sb"
+  printf '%s' '{"tool_input": {"command": "sb vault info"}}' > "$FAKE_ROOT/in.json"
+
+  PATH="$FAKE_BIN:$PATH" CLAUDE_PLUGIN_ROOT="$FAKE_ROOT" run python3 "$HOOK" < "$FAKE_ROOT/in.json"
+
+  rm -rf "$FAKE_BIN"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"updatedInput"* ]]
+  [[ "$output" == *"sb is on PATH but broken"* ]]
 }
 
 @test "doesn't treat prose containing sb as an sb call" {
