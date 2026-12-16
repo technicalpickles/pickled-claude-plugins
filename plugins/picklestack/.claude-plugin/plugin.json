@@ -1,0 +1,10 @@
+{
+  "name": "picklestack",
+  "description": "Extra principle skills for pstack's /poteto-mode, plus a UserPromptSubmit hook that injects an index of them so the model knows they exist. Additive to pstack; requires pstack.",
+  "author": {
+    "name": "Josh Nichols",
+    "email": "josh@technicalpickles.com"
+  },
+  "repository": "https://github.com/technicalpickles/pickled-claude-plugins",
+  "license": "MIT"
+}
