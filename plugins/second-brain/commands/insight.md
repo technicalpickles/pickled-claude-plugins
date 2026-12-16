@@ -26,6 +26,8 @@ This command captures raw insights quickly. Processing, routing, and connection 
 
 Load configuration using sb CLI:
 
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
 sb-run config default    # Get default vault name
 sb-run config vaults     # List all configured vaults

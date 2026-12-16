@@ -54,6 +54,8 @@ See "Status Values" in `../obsidian/references/pipeline.md`.
 
 5. If auto-routing, move the file:
    ```bash
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
    sb-run note move --from "{note-path}" --to "{destination}/"
    ```
    Update frontmatter: `status: routed`

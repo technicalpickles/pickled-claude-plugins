@@ -119,6 +119,9 @@ Done. Skip to Step 10.
 Scan the vault for notes that might benefit from connections:
 
 **Priority 1: Recent inbox notes without connections**
+
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
 sb-run inbox list --detail
 ```

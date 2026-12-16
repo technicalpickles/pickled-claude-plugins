@@ -27,6 +27,8 @@ For sb CLI details, see [references/sb-cli.md](../skills/obsidian/references/sb-
 
 Check if vaults are already configured:
 
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
 sb-run config vaults
 ```

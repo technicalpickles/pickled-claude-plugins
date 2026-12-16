@@ -60,6 +60,8 @@ step gets skipped.
 
 Don't preflight-check sb availability — just run it:
 
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
 sb-run config default && sb-run config vaults
 ```

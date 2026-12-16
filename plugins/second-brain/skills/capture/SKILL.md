@@ -47,7 +47,7 @@ Note shape: [references/note-format.md](references/note-format.md). sb commands:
 
 ## Step 0: Locate the vault
 
-`sb-run` ships with this plugin and is already on PATH. Call it as its own command, one per Bash call, with no `command -v` check and no pipes.
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
 
 ```bash
 sb-run vault info

@@ -62,6 +62,8 @@ Read `CLAUDE.md` at vault root for:
 
 Get the daily note path using sb:
 
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
 sb-run daily path
 ```

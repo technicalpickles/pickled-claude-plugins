@@ -23,6 +23,8 @@ A note with `status: connected`. (The connect skill sets this even when qmd is u
 
 1. Link to daily note:
    ```bash
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
    sb-run daily append \
      --section "Links" \
      --content "- [[{filename without .md}]] - {brief description}"

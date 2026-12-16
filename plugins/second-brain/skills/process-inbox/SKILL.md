@@ -33,6 +33,8 @@ See `../obsidian/references/pipeline.md` for stage definitions and status flow.
 
 ## Step 1: Load Configuration
 
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
 sb-run config default
 sb-run config vaults

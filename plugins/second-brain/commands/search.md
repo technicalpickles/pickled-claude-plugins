@@ -44,6 +44,8 @@ Then configure a collection:
 
 Get the qmd collection name via sb:
 
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
 sb-run config qmd-collection
 ```
