@@ -5,8 +5,7 @@ allowed-tools:
   - Read(~/.claude/vaults/**/*.md)
   - Write(~/.claude/vaults/**/*.md)
   - Edit(~/.claude/vaults/**/*.md)
-  - Bash(npx @techpickles/sb:*)
-  - Bash(sb:*)
+  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
 ---
 
 # Link Daily Stage
@@ -24,7 +23,7 @@ A note with `status: connected`. (The connect skill sets this even when qmd is u
 
 1. Link to daily note:
    ```bash
-   sb daily append \
+   ${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh daily append \
      --section "Links" \
      --content "- [[{filename without .md}]] - {brief description}"
    ```

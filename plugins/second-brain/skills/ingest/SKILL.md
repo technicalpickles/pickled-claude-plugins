@@ -5,8 +5,7 @@ allowed-tools:
   - Read(~/.claude/vaults/**/*.md)
   - Write(~/.claude/vaults/**/*.md)
   - Edit(~/.claude/vaults/**/*.md)
-  - Bash(npx @techpickles/sb:*)
-  - Bash(sb:*)
+  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
 ---
 
 # Ingest Stage

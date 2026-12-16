@@ -6,8 +6,7 @@ allowed-tools:
   - Read(~/.claude/vaults/**/*.md)
   - Write(~/.claude/vaults/**/.routing-memory.md)
   - Edit(~/.claude/vaults/**/.routing-memory.md)
-  - Bash(npx @techpickles/sb:*)
-  - Bash(sb:*)
+  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
   - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/diagnose-sb.sh)
 hooks:
   PreToolUse:
@@ -26,8 +25,8 @@ Route notes from inbox to appropriate destinations in your vault.
 Load configuration directly - don't preflight-check sb availability first:
 
 ```bash
-sb config default
-sb config vaults
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh config default
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh config vaults
 ```
 
 If this fails, run `${CLAUDE_PLUGIN_ROOT}/scripts/diagnose-sb.sh` for a one-shot
@@ -58,7 +57,7 @@ List all files in inbox for batch routing.
 List inbox contents and let user select:
 
 ```bash
-sb inbox list
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh inbox list
 ```
 
 Example output:
@@ -94,7 +93,7 @@ Use AskUserQuestion with multi-select to let user choose.
 ## Step 3: Discover Vault Structure
 
 ```bash
-sb vault structure
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh vault structure
 ```
 
 Example output:
@@ -150,7 +149,7 @@ For each selected note, follow `../skills/obsidian/references/routing.md` algori
 1. **Extract signals** using sb:
 
 ```bash
-sb note context --note "inbox/202601251430 redis-session-caching.md"
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh note context --note "inbox/202601251430 redis-session-caching.md"
 ```
 
 Example output:
@@ -238,7 +237,7 @@ Use AskUserQuestion:
 For each note being routed:
 
 ```bash
-sb note move --from "inbox/202601251430 redis-session-caching.md" --to "Areas/AI/agentic development/"
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh note move --from "inbox/202601251430 redis-session-caching.md" --to "Areas/AI/agentic development/"
 ```
 
 sb handles the filesystem operation and returns confirmation.

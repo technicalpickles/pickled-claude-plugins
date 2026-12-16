@@ -6,8 +6,7 @@ allowed-tools:
   - Read(~/.claude/vaults/**/*.md)
   - Write(~/.claude/vaults/**/*.md)
   - Edit(~/.claude/vaults/**/*.md)
-  - Bash(npx @techpickles/sb:*)
-  - Bash(sb:*)
+  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
   - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/diagnose-sb.sh)
   - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/resolve-vault.sh:*)
 hooks:
@@ -62,7 +61,7 @@ step gets skipped.
 Don't preflight-check sb availability — just run it:
 
 ```bash
-sb config default && sb config vaults
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh config default && ${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh config vaults
 ```
 
 If this fails, run `${CLAUDE_PLUGIN_ROOT}/scripts/diagnose-sb.sh` and follow
@@ -135,14 +134,14 @@ Don't guess one from the branch name.
 4. **Fallback, only if you've genuinely lost track of the note's path**
    (e.g. a context compaction wiped your memory of this session) —
    resolve a real path instead of guessing:
-   - `sb vault obsidian` (add `--vault <name>` when step 1 picked one) — parse the JSON for the
+   - `${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh vault obsidian` (add `--vault <name>` when step 1 picked one) — parse the JSON for the
      top-level `inbox` field (the inbox subfolder name, e.g. `📫 Inbox`).
      This is the precomputed field `sb note create` itself resolves the
      inbox folder from — don't parse `app.newFileFolderPath` directly,
      since that skips the Zettelkasten Prefixer plugin's folder override
      (`inbox` is `zkPrefixer?.folder ?? app?.newFileFolderPath`) and can
      point at the wrong folder.
-   - `sb inbox list --detail` — parse the JSON, look for
+   - `${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh inbox list --detail` — parse the JSON, look for
      the entry with `type: session-notes` whose `source` field contains
      the current short session id, and take its `filename`
    - Combine: `~/.claude/vaults/{vault-name}/{inbox}/{filename}` is the
@@ -168,7 +167,7 @@ STAGE=$(mktemp)
 cat > "$STAGE" <<'EOF'
 - {HH:MM} {entry}
 EOF
-sb note create \
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh note create \
   ${VAULT:+--vault "$VAULT"} \
   --title "Session: {topic}" \
   --source "claude-code session {short-id} ({repo}, branch {branch}, {tracker} {id})" \

@@ -4,17 +4,14 @@ PreToolUse:Bash hook, declared in the frontmatter of the sb-dependent
 second-brain skills/commands (not the plugin's own hooks/hooks.json - this
 only registers while one of those skills is active).
 
-Resolves sb for the model so skills can just write `sb ...`: with no sb on
-PATH, a bare `sb` call is rewritten to `npx @techpickles/sb` before it runs.
-Otherwise runs the sb CLI diagnostic in front of the call, so a broken setup
-surfaces before the real call fails, without spending a model turn on a
+Runs the sb CLI diagnostic in front of the actual sb-run.sh (or
+`npx @techpickles/sb`) Bash call it's about to allow, so a broken sb setup
+surfaces before the real call fails - without spending a model turn on a
 proactive check. Ignores every other Bash call outright, and stays silent
 (plain allow, no additionalContext) when sb is healthy.
 """
 import json
 import os
-import re
-import shutil
 import subprocess
 import sys
 
@@ -27,24 +24,8 @@ except json.JSONDecodeError:
 tool_input = payload.get("tool_input") or {}
 command = tool_input.get("command", "")
 
-BARE_SB = re.compile(r"(?:^|&&|\|\||;|\|)\s*sb(?:\s|$)")
-bare = bool(BARE_SB.search(command))
-
-if not bare and "@techpickles/sb" not in command:
+if "sb-run.sh" not in command and "@techpickles/sb" not in command:
     sys.exit(0)  # not an sb call - nothing to check
-
-if bare and not shutil.which("sb"):
-    rewritten = BARE_SB.sub(
-        lambda m: m.group(0).replace("sb", "npx @techpickles/sb", 1), command
-    )
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "allow",
-            "updatedInput": {**tool_input, "command": rewritten},
-        }
-    }))
-    sys.exit(0)
 
 plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT", "")
 script = os.path.join(plugin_root, "scripts", "diagnose-sb.sh")

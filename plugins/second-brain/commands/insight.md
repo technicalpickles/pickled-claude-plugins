@@ -7,8 +7,7 @@ allowed-tools:
   - Read(~/.claude/vaults/**/*.md)
   - Write(~/.claude/vaults/**/*.md)
   - Edit(~/.claude/vaults/**/*.md)
-  - Bash(npx @techpickles/sb:*)
-  - Bash(sb:*)
+  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
 hooks:
   PreToolUse:
     - matcher: "Bash"
@@ -28,8 +27,8 @@ This command captures raw insights quickly. Processing, routing, and connection 
 Load configuration using sb CLI:
 
 ```bash
-sb config default    # Get default vault name
-sb config vaults     # List all configured vaults
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh config default    # Get default vault name
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh config vaults     # List all configured vaults
 ```
 
 If sb is not available, inform user:
@@ -71,7 +70,7 @@ Session notes files collect all insights from a conversation in one place, with 
 If this is the first `/insight` command in this conversation:
 1. Create a new session notes file using sb CLI:
 ```bash
-sb note create \
+${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh note create \
   --source auto \
   --title "{session context}"
 ```
