@@ -12,6 +12,7 @@ on:
       - 'plugins/hk/**'
       - 'plugins/stay-principled/**'
       - 'plugins/tool-routing/**'
+      - 'plugins/wait-for-it/**'
       - 'plugins/working-in-monorepos/**'
       - 'plugins/writing-tools/**'
       - '.github/workflows/plugin-tests.yml'
@@ -42,6 +43,21 @@ jobs:
 
       - name: Run pytest
         run: uv run --with pytest python -m pytest -q
+
+  bats-wait-for-it:
+    name: bats (wait-for-it)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/wait-for-it
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats
+
+      - name: Run bats
+        run: bats tests/
 
   bats-hk:
     name: bats (hk)
