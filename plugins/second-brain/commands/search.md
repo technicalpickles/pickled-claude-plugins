@@ -4,6 +4,7 @@ argument-hint: <query>
 allowed-tools:
   - Read(~/.claude/vaults/**/*.md)
   - Bash(npx @techpickles/sb:*)
+  - Bash(sb:*)
   - Bash(which:qmd)
   - Bash(qmd:query *)
   - Bash(qmd:collection list)
@@ -45,7 +46,7 @@ Then configure a collection:
 Get the qmd collection name via sb:
 
 ```bash
-npx @techpickles/sb config qmd-collection
+sb config qmd-collection
 ```
 
 This returns the configured collection name (defaults to `second-brain` if not set).

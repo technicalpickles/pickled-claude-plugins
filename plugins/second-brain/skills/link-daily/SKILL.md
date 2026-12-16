@@ -6,6 +6,7 @@ allowed-tools:
   - Write(~/.claude/vaults/**/*.md)
   - Edit(~/.claude/vaults/**/*.md)
   - Bash(npx @techpickles/sb:*)
+  - Bash(sb:*)
 ---
 
 # Link Daily Stage
@@ -23,7 +24,7 @@ A note with `status: connected`. (The connect skill sets this even when qmd is u
 
 1. Link to daily note:
    ```bash
-   npx @techpickles/sb daily append \
+   sb daily append \
      --section "Links" \
      --content "- [[{filename without .md}]] - {brief description}"
    ```

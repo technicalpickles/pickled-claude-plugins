@@ -263,7 +263,7 @@ When implementing routing in a command:
 
 1. Discover destinations with `sb vault structure` (see [sb-cli.md](sb-cli.md)):
    ```bash
-   npx @techpickles/sb vault structure
+   sb vault structure
    ```
    Use the returned paths and their `type`/`code`/`area` metadata; never guess at paths.
 

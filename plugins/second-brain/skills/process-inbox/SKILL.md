@@ -11,6 +11,7 @@ allowed-tools:
   - Edit(~/.claude/vaults/**/*.md)
   - Edit(~/.claude/vaults/**/.routing-memory.md)
   - Bash(npx @techpickles/sb:*)
+  - Bash(sb:*)
   - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/survey-inbox.py)
   - Bash(which:qmd)
   - Bash(qmd:query *)
@@ -34,8 +35,8 @@ See `../obsidian/references/pipeline.md` for stage definitions and status flow.
 ## Step 1: Load Configuration
 
 ```bash
-npx @techpickles/sb config default
-npx @techpickles/sb config vaults
+sb config default
+sb config vaults
 ```
 
 If no vault configured:

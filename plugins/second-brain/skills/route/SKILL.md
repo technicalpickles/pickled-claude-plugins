@@ -8,6 +8,7 @@ allowed-tools:
   - Write(~/.claude/vaults/**/.routing-memory.md)
   - Edit(~/.claude/vaults/**/.routing-memory.md)
   - Bash(npx @techpickles/sb:*)
+  - Bash(sb:*)
 ---
 
 # Route Stage
@@ -54,7 +55,7 @@ See "Status Values" in `../obsidian/references/pipeline.md`.
 
 5. If auto-routing, move the file:
    ```bash
-   npx @techpickles/sb note move --from "{note-path}" --to "{destination}/"
+   sb note move --from "{note-path}" --to "{destination}/"
    ```
    Update frontmatter: `status: routed`
 

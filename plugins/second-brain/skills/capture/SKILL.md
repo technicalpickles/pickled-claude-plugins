@@ -8,6 +8,7 @@ allowed-tools:
   - Glob
   - Grep
   - Bash(npx @techpickles/sb:*)
+  - Bash(sb:*)
   - Bash(xtweet:*)
   - Bash(reddit-post:*)
   - Bash(yt-digest:*)
@@ -48,8 +49,8 @@ Note shape: [references/note-format.md](references/note-format.md). sb commands:
 ## Step 0: Locate the vault
 
 ```bash
-npx @techpickles/sb vault info
-npx @techpickles/sb config qmd-collection
+sb vault info
+sb config qmd-collection
 ```
 
 Read the vault's own `CLAUDE.md` if you haven't this session. Its policy (destinations, status
@@ -118,7 +119,7 @@ find anything matching this" beats a plausible note that is wrong.
 ## Step 3: Create the note through sb
 
 ```bash
-npx @techpickles/sb note create --source auto --title "<title>"   # returns JSON with the path
+sb note create --source auto --title "<title>"   # returns JSON with the path
 ```
 
 Then replace the whole file at that path with this skeleton, filled in. Keep `captured` from sb's
@@ -177,7 +178,7 @@ a fresh search from the finished note's content. Only the note you just created 
 Then append the daily breadcrumb yourself, with no yes/no:
 
 ```bash
-npx @techpickles/sb daily append --section "Links" --content "- [[<note>]] - <one-line why>"
+sb daily append --section "Links" --content "- [[<note>]] - <one-line why>"
 ```
 
 `sb` creates today's daily note from the vault's template when needed and matches the existing
@@ -242,7 +243,7 @@ subject), not to mint a second one. Skip Steps 3 and 4; the rest of the arc appl
 - **Breadcrumb** as in Step 5, but with `updated` so the daily note doesn't read like a new note:
 
   ```bash
-  npx @techpickles/sb daily append --section "Links" --content "- [[<note>]] - updated: <what you added>"
+  sb daily append --section "Links" --content "- [[<note>]] - updated: <what you added>"
   ```
 
 - **Closing proposals** use the same block as Step 5. "Merge with <note>?" and "Add this to <hub>"

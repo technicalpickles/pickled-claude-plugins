@@ -6,7 +6,8 @@ SCRIPT="$BATS_TEST_DIRNAME/../diagnose-sb.sh"
 
 setup() {
   FAKE_BIN="$(mktemp -d)"
-  PATH="$FAKE_BIN:$PATH"
+  # Strip any real sb from PATH so the npx-fallback tests are deterministic.
+  PATH="$FAKE_BIN:$(echo "$PATH" | tr ':' '\n' | while read -r d; do [ -x "$d/sb" ] || printf '%s:' "$d"; done)"
 }
 
 teardown() {
@@ -32,6 +33,7 @@ SCRIPT_EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"sb CLI is not available"* ]]
   [[ "$output" == *"npm i -g @techpickles/sb"* ]]
+  [[ "$output" == *"no 'sb' on PATH"* ]]
 }
 
 @test "detects npx misdispatching to npm itself" {
@@ -53,4 +55,34 @@ SCRIPT_EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"looks fine"* ]]
   [[ "$output" == *"0.4.1"* ]]
+}
+
+@test "bare sb call with no sb on PATH reports the npx fallback and exits 1" {
+  write_fake npx 0 "0.4.1"
+  write_fake npm 0 "11.9.0"
+
+  run "$SCRIPT" --bare
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"npx @techpickles/sb <command>"* ]]
+}
+
+@test "uses the sb binary on PATH when present" {
+  write_fake sb 0 "0.8.0"
+  write_fake npx 1 "npx should not be reached"
+
+  run "$SCRIPT" --bare
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"binary on PATH"* ]]
+  [[ "$output" == *"0.8.0"* ]]
+}
+
+@test "reports a broken sb binary on PATH" {
+  write_fake sb 3 "boom"
+
+  run "$SCRIPT"
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"exited 3"* ]]
 }

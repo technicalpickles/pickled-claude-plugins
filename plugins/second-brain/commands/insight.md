@@ -8,6 +8,7 @@ allowed-tools:
   - Write(~/.claude/vaults/**/*.md)
   - Edit(~/.claude/vaults/**/*.md)
   - Bash(npx @techpickles/sb:*)
+  - Bash(sb:*)
 hooks:
   PreToolUse:
     - matcher: "Bash"
@@ -27,8 +28,8 @@ This command captures raw insights quickly. Processing, routing, and connection 
 Load configuration using sb CLI:
 
 ```bash
-npx @techpickles/sb config default    # Get default vault name
-npx @techpickles/sb config vaults     # List all configured vaults
+sb config default    # Get default vault name
+sb config vaults     # List all configured vaults
 ```
 
 If sb is not available, inform user:
@@ -70,7 +71,7 @@ Session notes files collect all insights from a conversation in one place, with 
 If this is the first `/insight` command in this conversation:
 1. Create a new session notes file using sb CLI:
 ```bash
-npx @techpickles/sb note create \
+sb note create \
   --source auto \
   --title "{session context}"
 ```

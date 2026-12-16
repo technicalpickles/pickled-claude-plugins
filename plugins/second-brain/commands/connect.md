@@ -20,6 +20,7 @@ allowed-tools:
   - Bash(find:*)
   - Bash(stat:*)
   - Bash(npx @techpickles/sb:*)
+  - Bash(sb:*)
 ---
 
 # Connect Notes
@@ -120,7 +121,7 @@ Scan the vault for notes that might benefit from connections:
 
 **Priority 1: Recent inbox notes without connections**
 ```bash
-npx @techpickles/sb inbox list --detail
+sb inbox list --detail
 ```
 Keep the ones captured in the last 30 days.
 

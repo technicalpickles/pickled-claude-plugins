@@ -9,6 +9,7 @@ allowed-tools:
   - Edit(~/.claude/vaults/**/CLAUDE.md)
   - Edit(~/.claude/vaults/**/.routing-memory.md)
   - Bash(npx @techpickles/sb:*)
+  - Bash(sb:*)
 ---
 
 # Distill Rules

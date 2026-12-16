@@ -59,3 +59,26 @@ SCRIPT_EOF
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+@test "checks bare sb calls and passes --bare to the diagnostic" {
+  cat > "$FAKE_ROOT/scripts/diagnose-sb.sh" <<'SCRIPT_EOF'
+#!/usr/bin/env bash
+echo "args: $*"
+exit 1
+SCRIPT_EOF
+  chmod +x "$FAKE_ROOT/scripts/diagnose-sb.sh"
+
+  run bash -c "echo '{\"tool_input\": {\"command\": \"sb vault info\"}}' | CLAUDE_PLUGIN_ROOT='$FAKE_ROOT' python3 '$HOOK'"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"args: --bare"* ]]
+}
+
+@test "doesn't treat prose containing sb as an sb call" {
+  write_fake_diagnose 1 "should never run"
+
+  run bash -c "echo '{\"tool_input\": {\"command\": \"echo fix the sb thing\"}}' | CLAUDE_PLUGIN_ROOT='$FAKE_ROOT' python3 '$HOOK'"
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
