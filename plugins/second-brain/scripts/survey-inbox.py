@@ -22,6 +22,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import date, datetime
@@ -50,8 +51,9 @@ STOPWORDS = {"a", "an", "and", "the", "of", "for", "to", "in", "on", "with", "vs
 
 
 def run_sb(*args):
+    cmd = ["sb"] if shutil.which("sb") else ["npx", "@techpickles/sb"]
     out = subprocess.run(
-        ["npx", "@techpickles/sb", *args], check=True, capture_output=True, text=True
+        [*cmd, *args], check=True, capture_output=True, text=True
     ).stdout
     return json.loads(out)
 

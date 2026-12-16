@@ -4,12 +4,13 @@
 #   transcript.sh <transcript.jsonl> hooks [substring] one line per hook run: event, hook name, type, exit code, command, stdout.
 #                                                      Your own global hooks show up too, so filter on the plugin's script name.
 #   transcript.sh <transcript.jsonl> skills            Skill tool calls, with the skill name
+#   transcript.sh <transcript.jsonl> bash              Bash tool commands the model ran, one per line
 #   transcript.sh <transcript.jsonl> has <text>        exit 0 when the text appears anywhere
 #   transcript.sh <transcript.jsonl> assistant         all assistant text blocks (the -p "result" can be replaced by a Stop hook's reply)
 set -u
 
 f=${1:-}; what=${2:-}
-[ -f "$f" ] || { echo "usage: transcript.sh <transcript.jsonl> titles|hooks|skills|assistant|has <text>" >&2; exit 2; }
+[ -f "$f" ] || { echo "usage: transcript.sh <transcript.jsonl> titles|hooks|skills|bash|assistant|has <text>" >&2; exit 2; }
 
 case "$what" in
   titles)
@@ -39,6 +40,15 @@ for l in open(sys.argv[1]):
     if isinstance(c,list):
         for b in c:
             if b.get("type")=="tool_use" and b.get("name")=="Skill": print(b["input"].get("skill"))' "$f" ;;
+  bash)
+    python3 -I -c 'import json,sys
+for l in open(sys.argv[1]):
+    d=json.loads(l)
+    m=d.get("message") or {}
+    c=m.get("content")
+    if isinstance(c,list):
+        for b in c:
+            if b.get("type")=="tool_use" and b.get("name")=="Bash": print(b["input"].get("command","").replace("\n"," "))' "$f" ;;
   assistant)
     python3 -I -c 'import json,sys
 for l in open(sys.argv[1]):

@@ -42,7 +42,7 @@ Engine-dependent behavior only. Plugins with skills and no hooks or mods (prompt
 - [inflight-artifact](./inflight-artifact.md): session start, cwd change and end hooks. Not driven (hooks return early under `-p`, tmux recipe unrun).
 - [pickle-mode](./pickle-mode.md): SessionStart routing context. Driven.
 - [sandbox-advisor](./sandbox-advisor.md): PostToolUseFailure advice after a sandbox denial. Driven.
-- [second-brain](./second-brain.md): devlog nudge, WebFetch ladder, park-vault mod. Devlog nudge driven.
+- [second-brain](./second-brain.md): devlog nudge, WebFetch ladder, `sb-run` command and guard, park-vault mod. Devlog nudge and `sb-run` (PATH and npx) driven.
 - [tailscale](./tailscale.md): PreToolUse nudge on the crit skill. Driven with a stand-in plugin.
 - [taskwarrior](./taskwarrior.md): guards and nudges around task references. Write nudge driven.
 - [tool-routing](./tool-routing.md): PreToolUse route checks. Heredoc route driven.

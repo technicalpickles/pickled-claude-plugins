@@ -4,7 +4,7 @@ allowed-tools:
   - Read(~/.claude/second-brain.md)
   - Read(~/.claude/vaults/**/CLAUDE.md)
   - Write(~/.claude/vaults/**/CLAUDE.md)
-  - Bash(npx @techpickles/sb:*)
+  - Bash(sb-run:*)
   - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/diagnose-sb.sh)
   - Bash(ls:*)
   - Bash(mkdir:*)
@@ -27,8 +27,10 @@ For sb CLI details, see [references/sb-cli.md](../skills/obsidian/references/sb-
 
 Check if vaults are already configured:
 
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
-npx @techpickles/sb config vaults
+sb-run config vaults
 ```
 
 This returns JSON with configured vaults.
@@ -58,7 +60,7 @@ ls -d "{path}" 2>/dev/null
 Parse .obsidian config (if present):
 
 ```bash
-npx @techpickles/sb vault obsidian --path "{path}"
+sb-run vault obsidian --path "{path}"
 ```
 
 This outputs JSON with:
@@ -99,13 +101,13 @@ Suggest "primary" if this is the first vault.
 Create or update `~/.claude/second-brain.md`:
 
 ```bash
-npx @techpickles/sb init --name "{name}" --path "{path}"
+sb-run init --name "{name}" --path "{path}"
 ```
 
 Add `--scaffold` flag if user wants to create vault CLAUDE.md:
 
 ```bash
-npx @techpickles/sb init --name "{name}" --path "{path}" --scaffold
+sb-run init --name "{name}" --path "{path}" --scaffold
 ```
 
 This command:
@@ -134,7 +136,7 @@ This symlink provides a well-known path for permissions and access.
 Generate permission entries for Claude Code settings:
 
 ```bash
-npx @techpickles/sb permissions --vault "{name}"
+sb-run permissions --vault "{name}"
 ```
 
 This outputs the exact permission strings needed for:
@@ -164,10 +166,10 @@ Next steps:
 
 If vaults already exist (shown in Step 1):
 
-1. Show current vaults from `npx @techpickles/sb config vaults`
+1. Show current vaults from `sb-run config vaults`
 2. Ask for new vault path
 3. Follow same validation/detection flow (Steps 2-4)
-4. Run `npx @techpickles/sb init --name "{name}" --path "{path}"` (appends to config)
+4. Run `sb-run init --name "{name}" --path "{path}"` (appends to config)
 5. Create symlink for new vault (Step 7)
 6. Generate and show permissions (Step 8)
 7. Ask if this should be the new default
