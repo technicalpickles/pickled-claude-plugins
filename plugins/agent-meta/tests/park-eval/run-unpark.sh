@@ -14,6 +14,7 @@ one() {
   d=$1
   park=$(find "$d/vault" -name '[0-9]*.md' | sort | tail -1)
   [ -n "$park" ] || { echo "no park in $d"; return; }
+  cp "$park" "$d/park.orig"
   export SB_NOTE_VAULT="$d/vault"
   (cd "$d/work" && timeout 420 claude -p "unpark $park" \
       --plugin-dir "$PLUGINS/agent-meta" --plugin-dir "$PLUGINS/second-brain" \

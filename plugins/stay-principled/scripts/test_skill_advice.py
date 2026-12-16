@@ -32,7 +32,7 @@ class SkillAdviceTests(unittest.TestCase):
     def test_tool_mismatch_emits_nothing(self):
         stdin = json.dumps({"tool_name": "Bash", "tool_input": {}})
         code, out = run_helper(
-            stdin, ["--skill", "superpowers:brainstorming", "--advice", "hi"]
+            stdin, ["--skill", "brainstorming", "--advice", "hi"]
         )
         self.assertEqual(code, 0)
         self.assertEqual(out, "")
@@ -42,7 +42,7 @@ class SkillAdviceTests(unittest.TestCase):
             {"tool_name": "Skill", "tool_input": {"skill": "other"}}
         )
         code, out = run_helper(
-            stdin, ["--skill", "superpowers:brainstorming", "--advice", "hi"]
+            stdin, ["--skill", "brainstorming", "--advice", "hi"]
         )
         self.assertEqual(code, 0)
         self.assertEqual(out, "")
@@ -50,7 +50,7 @@ class SkillAdviceTests(unittest.TestCase):
     def test_unparseable_stdin_exits_silently(self):
         code, out = run_helper(
             "not json",
-            ["--skill", "superpowers:brainstorming", "--advice", "hi"],
+            ["--skill", "brainstorming", "--advice", "hi"],
         )
         self.assertEqual(code, 0)
         self.assertEqual(out, "")
@@ -58,7 +58,7 @@ class SkillAdviceTests(unittest.TestCase):
     def test_empty_stdin_exits_silently(self):
         code, out = run_helper(
             "",
-            ["--skill", "superpowers:brainstorming", "--advice", "hi"],
+            ["--skill", "brainstorming", "--advice", "hi"],
         )
         self.assertEqual(code, 0)
         self.assertEqual(out, "")

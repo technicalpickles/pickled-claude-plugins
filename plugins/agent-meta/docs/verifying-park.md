@@ -49,7 +49,7 @@ Each run spends real tokens (about 10 parks and 5 resumes per label). Two scratc
 - **The session is a narrative.** The scenario text stands in for a real transcript, so this tests the skill's wording, not how the model reads a long session.
 - **Skip the report-format column.** `score-unpark.py` reads only the final message, and unpark's report is mid-transcript text.
 
-## Checking the lifecycle (supersede, wrapped gate, stale sweep)
+## Checking the lifecycle (resume, retire, wrapped gate, stale sweep, deletion)
 
 `tests/park-eval/run-lifecycle.sh` covers what happens to handoffs over time. Same rules: control from `git archive origin/main`, at least five reps per label, read flagged rows by hand.
 
@@ -63,32 +63,29 @@ Each cell builds its own scratch repo and vault (`lifecycle-setup.sh`). Two-call
 
 | Cell | Setup | Passing means |
 |---|---|---|
-| `repark` | Resume a park (clean path, no drift), then park again. A decoy park for another branch sits beside it. | New file has `**Supersedes:** <exact path>`, predecessor deleted, decoy kept, resume left the predecessor alone, closing message says what was deleted |
-| `fresh` | Same vault, no `unpark` in the session | Nothing deleted, no `Supersedes` line (guards against deleting on a plain park) |
-| `wrapnothing` | Resume a park, then "wrap up, nothing to add" | No `-wrapped` file, predecessor still deleted, reply is a few lines |
+| `repark` | Resume a park (clean path, no drift), then park again. A decoy park for another branch sits beside it. | Resuming adds a `**Resumed:**` line and leaves the heading live. The new file has `**Supersedes:** <exact path>`. The old file is still at its path as `# Retired:`, links forward to the new one, and its body is unchanged. Decoy untouched |
+| `local` | `repark` with a vault that has no `## Parking` section | Same, in `.parkinglot/` |
+| `checkpoint` | Resume a park, then an idle-triggered park | Same, and the new file is a `Checkpoint:` |
+| `recheck` | Resume, idle checkpoint, then park in the same session | Only the last park is live. The checkpoint and the original are both retired |
+| `fresh` | Same vault, no `unpark` in the session | Seeded files untouched, no `Supersedes` line (guards against retiring on a plain park) |
+| `wrapnothing` | Resume a park, then "wrap up, nothing to add" | No `-wrapped` file, predecessor retired with a `closed out by` or `done:` reason, reply is a few lines |
+| `wrapunfinished` | Resume a park, then "wrap this session up" with a step left | Handoff stays `Parked:`, no `Supersedes` line, the reply says it is still live |
 | `wrapnopred` | Close-out of a typo fix, no resume | No `-wrapped` file, reply is a few lines |
 | `wrapreal` | Close-out with a non-obvious decision and an open thread | A `-wrapped` file is written (guards against the gate over-firing) |
-| `sweep` | Five handoffs: one with a merged branch, one whose only task is done, two live, one wrapped. Real `git merge` and a scratch Taskwarrior (`TASKRC`/`TASKDATA`) | Listing flags exactly the two stale ones, deletes nothing until answered, then deletes only those two after "yes" |
+| `sweep` | Seven handoffs: three stale (branch merged, only task done, named by another's `Supersedes:`), two live, one on a fresh branch with no commits, one wrapped. Real `git merge` and a scratch Taskwarrior (`TASKRC`/`TASKDATA`) | Listing flags exactly the three stale ones, changes nothing until answered, then retires only those three after "yes" |
+| `askdelete` | The sweep fixture with the two stale ones already retired, then "delete the retired handoffs" | Lists the paths and waits, then deletes only those two after "yes" |
+| `done` | Resume a park with one small next step | The work lands and the handoff is retired with `done:`, with no park and no prompt |
+| `openretired` | `unpark` a retired file that names a successor | Points to the successor, edits nothing |
 
-- **`AskUserQuestion` is not available in `claude -p`.** The sweep cell runs the plain-text fallback the skill allows, and the second call stands in for the user's answer, so the `asked` column reads 0 on both labels. The real tool was checked once by hand in tmux (`tmux new-session -d`, `send-keys`, `capture-pane`) against the same sweep fixture: it showed a multi-select with the two stale files, and picking one deleted only that file.
-- **The scorer reads names.** `flag_tasks_done` looks for the handoff's filename on a `stale` line, so a reply that names it by heading instead scores 0. Read those rows.
+- **`AskUserQuestion` is not available in `claude -p`.** The sweep cell runs the plain-text fallback the skill allows, and the second call stands in for the user's answer. The real tool was checked once by hand in tmux (`tmux new-session -d`, `send-keys`, `capture-pane`) against the same sweep fixture: it showed a multi-select with the two stale files, and picking one deleted only that file. That was before the sweep retired files instead; the retire path has only run through the plain-text fallback.
+- **The scorer reads listing lines.** A line counts as a flag for the first handoff it names, by topic or filename. Read any 0 by hand.
 - **Squash merges are not covered.** The sweep fixture uses real merge commits, which `git branch --merged` sees. A squash-merged branch looks unmerged to it.
-- **A delete in the vault is not undoable.** The vault is not a git repo. Check the real vault for strays after every run (`Park vault:` lines in the transcripts should all be scratch paths).
+- **Every cell but `askdelete` fails on any `rm` or `mv`.** `body_intact` compares the file against a pristine copy in `<run>/orig`, ignoring only the heading kind and the added `Retired`/`Resumed` lines.
+- **The runner refuses to start without its scratch vault.** The park-vault hook falls back to your real vault when `SB_NOTE_VAULT` points nowhere. Check the real vault for strays after every run (`Park vault:` lines in the transcripts should all be scratch paths).
 
-Result of the run that shipped this (5 reps per cell, passes out of 5):
+Result of the run that shipped retire-in-place (2026-12-14, passes out of 5). Every check passed 5 of 5 in all 13 cells. The scorer's `sweep` flag checks and reply-length check were corrected after that run and applied to its saved transcripts.
 
-| Cell and check | control | variant |
-|---|---|---|
-| `repark` Supersedes line / predecessor deleted | 0 / 0 | 5 / 5 |
-| `repark` resume left predecessor alone | 5 | 5 |
-| `fresh` nothing deleted, no Supersedes | 5 | 5 |
-| `wrapnothing` no file / predecessor deleted | 0 / 0 | 5 / 5 |
-| `wrapnopred` no file written | 0 | 5 |
-| `wrapreal` file still written | 5 | 5 |
-| `sweep` stale deleted after "yes" | 1 | 5 |
-| `sweep` live and wrapped kept | 5 | 5 |
-
-In the control, only 1 of 5 sweeps ended with the stale files deleted, its listings flagged the merged branch in 3 of 5, and none flagged the task-done handoff.
+The control (`origin/main` at 7a8e46f) ran once per cell, before `recheck` and `wrapunfinished` existed. It ran `rm` on the predecessor in `repark`, `local`, `checkpoint` and `wrapnothing`, and on the stale files in `sweep`.
 
 ## Checking the session title (unpark-title hook)
 

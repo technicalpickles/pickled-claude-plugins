@@ -1,6 +1,6 @@
 # Integration patterns
 
-`stay-principled:grill` works fine without any integration. Invoke it manually whenever you start design work. These patterns make other skills (typically `superpowers:brainstorming`) suggest grilling first when this project has principles configured.
+`stay-principled:grill` works fine without any integration. Invoke it manually whenever you start design work. These patterns make other skills (typically a brainstorming or planning skill) suggest grilling first when this project has principles configured.
 
 All three patterns are optional. Pick zero, one, or multiple. They compose; using multiple is harmless because each is idempotent.
 
@@ -21,7 +21,7 @@ For design conversations or when invoking brainstorming on non-trivial topics, i
 
 ## Pattern B: Bundled hook helper
 
-Hard, deterministic. A `settings.json` PreToolUse hook that fires `skill-advice` whenever `superpowers:brainstorming` is invoked, emitting advice as `additionalContext`.
+Hard, deterministic. A `settings.json` PreToolUse hook that fires `skill-advice` whenever the named skill is invoked, emitting advice as `additionalContext`. `--skill` is an exact match on the skill name the Skill tool receives, so substitute the brainstorming or planning skill you use for `<brainstorming-skill>` (for example `brainstorming` or `some-plugin:brainstorming`).
 
 **Where:** Add to one of (precedence is standard Claude Code order):
 
@@ -41,7 +41,7 @@ Hard, deterministic. A `settings.json` PreToolUse hook that fires `skill-advice`
         "matcher": "Skill",
         "hooks": [{
           "type": "command",
-          "command": "python3 \"$HOME/.claude/plugins/cache/pickled-claude-plugins/stay-principled/0.1.0/scripts/skill-advice.py\" --skill superpowers:brainstorming --if-file docs/agents/principles.md --advice 'Principles configured for this project. Consider stay-principled:grill first to anchor the why before generating options.'"
+          "command": "python3 \"$HOME/.claude/plugins/cache/pickled-claude-plugins/stay-principled/0.1.0/scripts/skill-advice.py\" --skill <brainstorming-skill> --if-file docs/agents/principles.md --advice 'Principles configured for this project. Consider stay-principled:grill first to anchor the why before generating options.'"
         }]
       }
     ]
@@ -72,7 +72,7 @@ Hard, deterministic. Uses the existing `tool-routing` plugin's PreToolUse interc
 routes:
   brainstorm-suggests-stay-principled:
     tool: Skill
-    pattern: 'superpowers:brainstorming'
+    pattern: 'brainstorm'
     message: "If docs/agents/principles.md exists, consider stay-principled:grill first to anchor the why."
 ```
 
