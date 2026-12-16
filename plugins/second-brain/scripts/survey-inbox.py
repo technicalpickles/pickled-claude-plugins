@@ -51,7 +51,6 @@ STOPWORDS = {"a", "an", "and", "the", "of", "for", "to", "in", "on", "with", "vs
 
 
 def run_sb(*args):
-    # Prefer an sb binary on PATH; fall back to npx.
     cmd = ["sb"] if shutil.which("sb") else ["npx", "@techpickles/sb"]
     out = subprocess.run(
         [*cmd, *args], check=True, capture_output=True, text=True

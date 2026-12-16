@@ -27,8 +27,6 @@ if command -v sb >/dev/null 2>&1; then
   exit 0
 fi
 
-# No binary on PATH: sb commands run as `sb ...` will fail with "command not found".
-# Fall back to npx.
 version_output=$(npx @techpickles/sb --version 2>&1)
 sb_status=$?
 npm_version=$(npm --version 2>&1)

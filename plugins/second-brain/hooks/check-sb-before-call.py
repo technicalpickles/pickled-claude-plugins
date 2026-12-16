@@ -26,7 +26,6 @@ except json.JSONDecodeError:
 tool_input = payload.get("tool_input") or {}
 command = tool_input.get("command", "")
 
-# A bare `sb ...` at the start of the command or of a chained segment.
 BARE_SB = re.compile(r"(?:^|&&|\|\||;|\|)\s*sb(?:\s|$)")
 bare = bool(BARE_SB.search(command))
 
