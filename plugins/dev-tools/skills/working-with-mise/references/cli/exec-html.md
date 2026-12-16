@@ -1,56 +1,107 @@
----
-title: "mise exec | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
-
 # `mise exec` [​](#mise-exec)
 
-- **Usage**: `mise exec [FLAGS] [TOOL@VERSION]… [-- COMMAND]…`
-- **Aliases**: `x`
-- **Source code**: [`src/cli/exec.rs`](https://github.com/jdx/mise/blob/main/src/cli/exec.rs)
+- **Usage:** `mise exec [FLAGS] [TOOL@VERSION]… [-- COMMAND]…`
+- **Aliases:** `x`
+- **Source code:** [`src/cli/exec.rs`](https://github.com/jdx/mise/blob/main/src/cli/exec.rs)
 
-Execute a command with tool(s) set
+Run a command with mise's tools and environment
 
-use this to avoid modifying the shell session or running ad-hoc commands with mise tools set.
+Loads the tools and \[env] from your config into one child process without changing the current shell. Use it in scripts and CI, or to run a tool that is not in the config.
 
-Tools will be loaded from mise.toml, though they can be overridden with <RUNTIME> args Note that only the plugin specified will be overridden, so if a `mise.toml` file includes "node 20" but you run `mise exec python@3.11`; it will still load node@20.
+TOOL@VERSION arguments add tools or override the configured version of that tool only: with `node = "24"` in mise.toml, `mise exec python@3.13 -- python -V` still has node 24 on PATH.
 
-The "--" separates runtimes from the commands to pass along to the subprocess.
+Put the command after `--`, or pass a shell command string with `-c`. Missing tools are installed first unless the `exec_auto_install` or `auto_install` setting is off; when you name tools, only those are installed. The --allow-*and --deny-* flags sandbox the command; see <https://mise.jdx.dev/sandboxing.html>.
+
+By default, `PATH` entries that come before mise's shims directory stay ahead of mise's tool directories in the command's environment. `mise exec -- node` looks the program up with mise's tools first, but a child that searches `PATH` itself, such as `/usr/bin/env node` or a `-c` command, finds those entries first. Set `activate_aggressive` to put mise's tool directories first for that run.
 
 ## Arguments [​](#arguments)
 
-### `[TOOL@VERSION]…` [​](#tool-version)
-
-Tool(s) to start e.g.: node@20 python@3.10
-
-### `[-- COMMAND]…` [​](#command)
-
-Command string to execute (same as --command)
+- **`[TOOL@VERSION]…`** — Tools to add or override, such as `node@24 python@3.13`
+- **`[-- COMMAND]…`** — Executable and arguments to run directly, after `--`
 
 ## Flags [​](#flags)
 
-### `-c --command <C>` [​](#c-command-c)
+- **`-c --command <COMMAND>`** — Command string to run through a shell (supports pipes and redirection)
+- **`-j --jobs <JOBS>`** — How many tools to install in parallel; defaults to the `jobs` setting
 
-Command string to execute
+  Values below 1 are treated as 1.
 
-### `-j --jobs <JOBS>` [​](#j-jobs-jobs)
+  **Environment Variable:** `MISE_JOBS`
+- **`--allow-env <VAR>`** — Pass only VAR through from the environment (implies --deny-env)
 
-Number of jobs to run in parallel [default: 4]
+  Supports wildcards, such as --allow-env='MYAPP\_\*'.
+- **`--allow-net <HOST>`** — Allow network access only to HOST (not supported on any platform)
 
-### `--raw` [​](#raw)
+  Per-host filtering does not work: Linux and macOS exit with an error, and Windows runs the command without network restrictions. See <https://mise.jdx.dev/sandboxing.html#access-to-particular-hosts>
+- **`--allow-connect-port <PORT>`** — Allow outbound TCP connections to PORT on any IP address (Linux 6.7 or later)
 
-Directly pipe stdin/stdout/stderr from plugin to user Sets --jobs=1
+  Blocks TCP connections to other ports and creation of other IP sockets. Repeat to allow multiple ports. Conflicts with --deny-net and --deny-all.
+- **`--allow-read <PATH>`** — Allow reads from PATH (implies --deny-read for everything else)
+- **`--allow-write <PATH>`** — Allow writes to PATH (implies --deny-write for everything else)
+- **`--allow-unix <PATH>`** — Allow connections to the Unix socket at PATH, or to every socket under it if PATH is a directory (implies --deny-unix for every other socket)
 
-Examples:
+  Abstract sockets created inside the sandbox stay reachable. Linux 7.1 or later only.
+- **`--deny-all`** — Block reads, writes, network, and env vars
+- **`--deny-env`** — Block env var inheritance except PATH, HOME, USER, SHELL, TERM, COLORTERM, LANG
+
+  On Windows it also keeps the variables programs need to start, such as SystemRoot and TEMP.
+- **`--deny-net`** — Block all network access
+- **`--deny-read`** — Block filesystem reads (system libs and tool dirs still accessible)
+- **`--deny-write`** — Block filesystem writes except temporary and device paths (/tmp, /dev)
+- **`--deny-unix`** — Block connections to Unix sockets outside the sandbox (Linux 7.1 or later)
+- **`--fresh-env`** — Bypass the environment cache and recompute the environment
+- **`--no-deps`** — Skip automatic dependency preparation
+- **`--raw`** — Connect install commands directly to the terminal; implies --jobs=1
+- **`--secrets <SECRET>`** — \[experimental] Give the command these secrets (comma-separated); by default it gets none
+- **`--secrets-all`** — \[experimental] Give the command every secret the project can inject, except file secrets
+- **`-h --help`** — Print help
+
+## Examples [​](#examples)
+
+Run app.js with node 24
 
 ```
-$ mise exec node@20 -- node ./app.js  # launch app.js using node-20.x
-$ mise x node@20 -- node ./app.js     # shorter alias
-
-# Specify command as a string:
-$ mise exec node@20 python@3.11 --command "node -v && python -V"
-
-# Run a command in a different directory:
-$ mise x -C /path/to/project node@20 -- node ./app.js
+mise exec node@24 -- node ./app.js
 ```
+
+Run a shell command string
+
+```
+mise x node@24 python@3.13 -c "node -v && python -V"
+```
+
+Run in another project's directory
+
+```
+mise x -C ~/work/api -- npm test
+```
+
+Run without network access
+
+```
+mise x --deny-net -- npm run build
+```
+
+\[experimental] Pass one secret from the project's secrets source
+
+```
+mise x --secrets GH_TOKEN -- gh release list
+```
+
+## Related documentation [​](#related-documentation)
+
+- [Running tools](https://mise.jdx.dev/dev-tools/).
+- [All commands](https://mise.jdx.dev/cli/).
+- [Global flags and argument syntax](https://mise.jdx.dev/cli/#global-flags).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/cli/exec.md)
+
+Last updated:
+
+Pager
+
+[Previous pagemise env](https://mise.jdx.dev/cli/env.html)
+
+[Next pagemise fmt](https://mise.jdx.dev/cli/fmt.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

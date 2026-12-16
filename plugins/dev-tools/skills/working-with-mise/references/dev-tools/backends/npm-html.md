@@ -1,79 +1,388 @@
----
-title: "npm Backend | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
+npm backend [​](#npm-backend)
 
-# npm Backend [​](#npm-backend)
+The `npm` backend installs command-line packages from npm registries, each into its own directory. It installs them with mise's embedded [aube](https://github.com/aubepkg/aube) package manager, so you need Node.js only to run the tools. Keep your application's dependencies in `package.json` and install them with its package manager or [mise deps](https://mise.jdx.dev/dev-tools/deps.html).
 
-You may install packages directly from [npmjs.org](https://npmjs.org/) even if there isn't an asdf plugin for it.
+## Requirements [​](#requirements)
 
-The code for this is inside of the mise repository at [`./src/backend/npm.rs`](https://github.com/jdx/mise/blob/main/src/backend/npm.rs).
+With the embedded installer, mise needs neither Node.js nor npm to list or install npm tools. Most CLIs still need Node.js to run, and so do some lifecycle scripts. Add `node` to `[tools]`: mise installs it before your npm tools, but never adds it for you.
 
-## Dependencies [​](#dependencies)
-
-This relies on having `npm` installed for resolving package versions. If you use `bun` or `pnpm` as the package manager, they must also be installed.
-
-Here is how to install `npm` with mise:
-
-sh
-
-```
-mise use -g node
-```
-
-To install `bun` or `pnpm`:
-
-sh
-
-```
-mise use -g bun
-# or
-mise use -g pnpm
-```
+Other installers need their own executable; see [choosing an installer](#choosing-an-installer).
 
 ## Usage [​](#usage)
 
-The following installs the latest version of [prettier](https://www.npmjs.com/package/prettier) and sets it as the active version on PATH:
+Prettier needs Node.js to run, so declare both tools in the current project:
 
 sh
 
 ```
-$ mise use -g npm:prettier
-$ prettier --version
-3.1.0
+mise use node@24 npm:prettier
+mise exec -- prettier --version
 ```
 
-The version will be set in `~/.config/mise/config.toml` with the following format:
-
-toml
+This writes the following to `mise.toml`. Add `-g` for your global config.
 
 ```
 [tools]
+node = "24"
 "npm:prettier" = "latest"
 ```
 
-## Settings [​](#settings)
+If your project already lists Prettier in `package.json`, run that copy through a package script instead, so its version and plugins match the project.
 
-Set these with `mise settings set [VARIABLE] [VALUE]` or by setting the environment variable listed.
+For a scoped package, quote the identifier: `mise use 'npm:@biomejs/biome'`. The command it installs is `biome`, not the package name.
 
-### `npm.bun`[](#npm.bun)deprecated
+### Install from Git [​](#install-from-git)
 
-- Type: `Bool`
-- Env: `MISE_NPM_BUN`
-- Default: `false`
-- Deprecated: Use npm.package_manager instead.
+To install from a Git repository instead of the registry, use a Git URL or a `github:`, `gitlab:` or `bitbucket:` shorthand. The version is a Git ref (a tag, branch or commit), and `latest` is the repository's default branch:
 
-If true, mise will use `bun` instead of `npm` if [`bun`](https://bun.sh/) is installed and on PATH. This makes installing CLIs faster by using `bun` as the package manager.
+sh
 
-You can install it with mise:```sh
-mise use -g bun
+```
+mise use 'npm:git+https://github.com/owner/repo'
+mise use 'npm:github:owner/repo@v1.2.0'
 ```
 
-### `npm.package_manager`[](#npm.package_manager)
+For a private repository, keep the credentials in git's credential helper rather than in the URL. mise records the tool, and its dependency graph beside `mise.lock`, without URL credentials, but the `package.json` and `aube-lock.yaml` in the install directory keep the URL they were installed from, credentials included.
+
+### Install from a tarball URL [​](#install-from-a-tarball-url)
+
+An `https://` tarball URL is also a source, such as a preview build from [pkg.pr.new](https://pkg.pr.new). A tarball has no version list, so `latest` is what the URL serves now: mise uses the tarball's whole SHA-256 as the version. `mise outdated` and `mise up` fetch the URL again and compare the digest for equality, so they update when it differs from the installed one.
+
+```
+[tools."npm:https://pkg.pr.new/owner/repo/@scope/pkg@343"]
+version = "latest"
+allow_exotic_deps = ["@scope/pkg-linux-x64"]
+```
+
+The whole URL is the tool name, including any `@` in its path, so `mise use 'npm:https://…/pkg@343'` does not read `343` as a version. Installing downloads the tarball once, compares its digest with the version (it fails if they differ, until `mise up`), and installs that file, so a push between the check and the install cannot change what is installed. The package keeps the name in its own `package.json`.
+
+A tarball URL in a project's config, other than one on github.com, gitlab.com or bitbucket.org, needs [trust](https://mise.jdx.dev/security.html#what-needs-trust): mise sends your `~/.netrc` login for the URL's host when it downloads the tarball. So does a Git URL over `http(s)` on another host, which git fetches with your credential helper and `~/.netrc` logins.
+
+`http://` URLs and the `checksum` option are not supported. `mise.lock` records the version but no dependency graph for a tarball URL, because aube would resolve it without the tarball's `optionalDependencies`. With embedded aube or `aube_cli`, a tarball's own dependencies on other URLs, such as per-platform `optionalDependencies`, need [`allow_exotic_deps`](#allow-exotic-deps). Name the ones you need, as above, rather than `true`, which exempts the whole graph; npm, pnpm and Bun do not enforce that check.
+
+## Private registries [​](#registry-configuration)
+
+mise reads package metadata from the registry over HTTP, and embedded aube installs from it. Both read registries, scoped registries (`@scope:registry`), auth tokens, `ca` and `cafile`, `strict-ssl`, per-registry `cert` and `key` client certificates, and `tokenHelper` from your user `~/.npmrc` (or the file in `NPM_CONFIG_USERCONFIG`) and from `NPM_CONFIG_*` environment variables. Neither reads a `.npmrc` in your project.
+
+Set [`npm.shell_out`](https://mise.jdx.dev/dev-tools/backends/npm.html#npm.shell_out) to use `npm view` for metadata and, with the default `auto` installer, `npm install -g` for installs. This requires npm. Use it for npm-only behavior the built-in client does not replicate, or to debug a registry problem with npm itself.
+
+## Dependency locking [​](#dependency-locking)
+
+With the embedded aube installer, `mise.lock` records each npm tool's full dependency graph. That needs lockfile format 2 or later. `mise lock --upgrade` creates the lockfile, or raises an existing one to the current format; then install from it:
+
+sh
+
+```
+mise lock --upgrade
+mise install --locked
+```
+
+For a new lockfile, plain `mise lock` is enough. To refresh a tool's dependencies when its own version has not changed:
+
+sh
+
+```
+mise lock --bump npm:prettier
+```
+
+Ordinary locking reuses the recorded graph, and locked installs replay it without resolving dependencies again. Other installers cannot replay an embedded-aube graph; use embedded aube, or refresh the lockfile for the installer you select.
+
+Commit the tool's sidecar directory (by default `.mise/locks/npm-<package>/<version>/`) with `mise.lock`; `mise lock --sidecars` lists it. It holds the graph as `package.json` and `aube-lock.yaml`, in aube's format rather than `package-lock.json`, so scanners that read only npm lockfiles may miss its dependencies. See [dependency graphs](https://mise.jdx.dev/dev-tools/mise-lock.html#dependency-graphs).
+
+## Minimum release age [​](#minimum-release-age)
+
+mise applies [`minimum_release_age`](https://mise.jdx.dev/configuration/settings.html#minimum_release_age) to the tool's dependencies as well as the tool. Embedded aube handles it itself, and it gets no gate when the setting is off for the tool (a zero value, an excluded tool, or an exact version request) rather than aube's own 24h default. For a locked graph, the cutoff applies when the graph is resolved; installs replay the committed dependencies.
+
+External installers need a version that supports the flag mise passes:
+
+| Installer | Minimum version | Flag |
+| --- | --- | --- |
+| pnpm | 10.16.0 | `--config.minimum-release-age=<minutes>` |
+| Bun | 1.3.0 | `--minimum-release-age <seconds>` |
+| npm | 6.9.0 | `--before <timestamp>`; from 11.10.0, `--min-release-age=<days>` for windows of a day or more |
+
+Older versions may reject the flag.
+
+## Build scripts and supply-chain checks [​](#build-scripts-and-supply-chain-checks)
+
+Lifecycle scripts (`preinstall`, `install`, `postinstall`, `prepare`) run code from the package and its dependencies during installation. By default mise does not run dependency scripts. Approve specific packages with `allow_builds`:
+
+```
+[tools]
+"npm:some-tool" = { version = "latest", allow_builds = ["esbuild", "sharp"] }
+```
+
+`allow_builds = true` allows every dependency script. How the option reaches each [installer](#choosing-an-installer):
+
+| Installer | Without `allow_builds` | `allow_builds = ["pkg"]` | `allow_builds = true` |
+| --- | --- | --- | --- |
+| embedded aube (default) | Dependency scripts do not run | Written to the install's `aube.allowBuilds` | Every dependency script runs |
+| `aube_cli` | mise passes `--ignore-scripts` | `--allow-build=<pkg>` | `--dangerously-allow-all-builds` |
+| `pnpm` 10.4 or later | pnpm's default; pnpm 10 skips them | `--allow-build=<pkg>` | `--dangerously-allow-all-builds` |
+| `npm` 11.16 or later | mise passes `--ignore-scripts=true` | `--allow-scripts=<pkg>` | `--dangerously-allow-all-scripts` |
+| older `npm` | mise passes `--ignore-scripts=true` | Not supported; mise warns | Not supported; mise warns |
+| `bun` | Bun skips untrusted dependencies' scripts | Ignored | Ignored |
+
+Approvals for one installer do not change another's behavior. With npm 11.16 or later, mise drops `--ignore-scripts=true` when `allow_builds` is set, because npm's `ignore-scripts` setting would override the allowlist. With older npm, upgrade npm, switch to aube or pnpm, or accept every script in the install with `npm_args = "--ignore-scripts=false"`. mise installs with Bun globally and does not write Bun's `trustedDependencies` list; to trust every script, pass `bun_args = "--trust"`.
+
+With pnpm, use `allow_builds` rather than running `pnpm approve-builds` from a `postinstall` hook: global `approve-builds -g` existed only in pnpm 10.4 to 10.x and was removed in pnpm 11.
+
+### Trust policy [​](#trust-policy)
+
+aube's `trustPolicy=no-downgrade` check fails an install when an earlier release of a dependency had stronger npm trusted-publisher, staged-publish or provenance evidence than the selected release. After reviewing such a dependency, exempt it with `trust_policy_excludes`. It applies to embedded aube (the default) and `aube_cli`:
+
+```
+[tools]
+"npm:some-tool" = { version = "latest", trust_policy_excludes = ["undici@^5 || >=6 <7"] }
+```
+
+Use aube's package-version patterns to exempt only reviewed versions. A bare package name, such as `"undici"`, exempts every future version too. mise writes the list to the install's `.config/aube/config.toml` as `trustPolicyExclude`. See [investigating trust downgrades](#investigating-trust-downgrades) before you add an exception, and aube's [trust-policy documentation](https://aube.sh/security#trust-policy).
+
+### Provenance [​](#provenance)
+
+The trust policy reads the shape of a release's attestation metadata but does not verify the signed bundle. mise verifies it by default ([`npm.provenance`](https://mise.jdx.dev/configuration/settings.html#npm.provenance); the `provenance` category of [`paranoid`](https://mise.jdx.dev/configuration/settings.html#paranoid) turns it on even when that is off). It verifies the Sigstore provenance npm publishes for the tool's own package. The attestation must name the same sha512 integrity the install locks, which aube checks every tarball against before it extracts it.
+
+A package that publishes no provenance, and a private registry that serves none, install as they do with the setting off, unless `mise.lock` pins the tool's [provenance repository](https://mise.jdx.dev/dev-tools/mise-lock-reference.html#npm-package-provenance): then a package that no longer publishes provenance fails to install. Dependencies are not checked. Only the embedded aube package manager supports this; with any other [`npm.package_manager`](https://mise.jdx.dev/configuration/settings.html#npm.package_manager) the install is unchecked. A package manager that `package.json` pins with a [checksum suffix](https://mise.jdx.dev/lang/node.html#package-manager-versions-in-package-json) installs from a downloaded archive, which has no provenance to verify unless it is locked. With the paranoid `provenance` category on, both of those installs fail instead of going unchecked, and so does an install through another package manager of a tool whose `mise.lock` entry pins a provenance repository. Set `npm.provenance = false` to skip verification; that does not skip it while the paranoid `provenance` category is on.
+
+### Low-download and new packages [​](#low-download-and-new-packages)
+
+aube refuses to add a package that has fewer weekly downloads than its `lowDownloadThreshold` (1000 by default), a name similar to a popular package, or a newly registered name:
+
+text
+
+```
+refusing to add some-tool: only 930 weekly downloads (threshold: 1000).
+```
+
+After checking the package name and publisher, approve it with `allow_low_downloads`:
+
+```
+[tools]
+"npm:some-tool" = { version = "latest", allow_low_downloads = true }
+```
+
+The exemption covers only the package you asked for. mise writes it to the install's `.config/aube/config.toml` under `allowedUnpopularPackages`; the thresholds stay unchanged, dependencies are still checked, and aube's malicious-package advisory check still runs. A tool resolved from `mise.lock` passes these three checks automatically, so the option is needed only for the first unlocked install. These are reputation signals, not proof that a package is unsafe. The option applies to embedded aube and `aube_cli`.
+
+### Dependencies from outside the registry [​](#dependencies-from-outside-the-registry)
+
+aube refuses dependencies that come from outside the npm registry (a `git+` URL, a `file:` path or a tarball URL), because the registry's protections never see them. Its [`blockExoticSubdeps`](https://aube.sh/settings/#setting-blockexoticsubdeps) setting fails the install with an error like:
+
+text
+
+```
+registry error for xlsx: uses exotic specifier "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+which is blocked by blockExoticSubdeps (declared by @gmickel/gno)
+```
+
+Check where that dependency comes from, then allow it by name with `allow_exotic_deps`:
+
+```
+[tools]
+"npm:@gmickel/gno" = { version = "2.3.0", allow_exotic_deps = ["xlsx"] }
+```
+
+mise writes the list to the install's `.config/aube/config.toml` as `blockExoticSubdepsExclude`, so every other package is still checked, including ones a later version adds. `allow_exotic_deps = true` exempts the whole graph, future additions included, so prefer the list. If you can, ask the upstream project to depend on a registry release instead. The option applies to embedded aube and `aube_cli`; npm, pnpm and Bun do not enforce this check.
+
+### Socket security scanner [​](#socket-security)
+
+Embedded aube implements [Bun's Security Scanner API](https://bun.sh/docs/pm/security-scanner-api) and works with Socket's [`@socketsecurity/bun-security-scanner`](https://socket.dev/blog/socket-integrates-with-bun-1-3-security-scanner-api). Set `AUBE_SECURITY_SCANNER` to enable it:
+
+sh
+
+```
+MISE_NPM_PACKAGE_MANAGER=aube \
+AUBE_SECURITY_SCANNER=/absolute/path/to/scanner.mjs \
+  mise install npm:prettier@latest
+```
+
+Setting `MISE_NPM_PACKAGE_MANAGER=aube` makes sure the scanner runs even if your settings select npm, Bun or pnpm.
+
+The scanner runs after dependency resolution and before package tarballs are downloaded. It receives the resolved direct and transitive registry packages, and a fatal finding blocks the install. A configured scanner also fails closed if it cannot start or finish. See [aube's security scanner documentation](https://aube.sh/package-manager/security-scanner) for its configuration.
+
+mise installs each `npm:` tool in a separate project directory, so a bare scanner package name does not resolve from that project's `node_modules`. Point the variable at an absolute module path instead. For example, install the Socket scanner in a separate, stable directory and put this wrapper next to that directory's `node_modules`:
+
+js
+
+```
+// scanner.mjs
+export { scanner } from "@socketsecurity/bun-security-scanner";
+```
+
+The scanner bridge needs Node.js 22.6 or newer. It inherits Socket variables such as `SOCKET_SECURITY_API_KEY`, while aube removes common npm and GitHub credentials from the scanner's environment.
+
+### Socket Firewall [​](#socket-firewall)
+
+[Socket Firewall](https://docs.socket.dev/docs/socket-firewall-free) can instead wrap mise itself:
+
+sh
+
+```
+sfw mise install npm:prettier@latest
+sfw mise use -g npm:prettier
+```
+
+This works at the network layer. mise's npm metadata client and embedded aube both use aube-registry, which honors `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` and loads the `NODE_EXTRA_CA_CERTS` bundle. mise's other HTTP clients, such as the ones that look up versions for other backends, trust the proxy's CA only through [`extra_ca_certs`](https://mise.jdx.dev/configuration/settings.html#extra_ca_certs), which sfw does not set. Pass its CA along yourself:
+
+sh
+
+```
+sfw sh -c 'MISE_EXTRA_CA_CERTS="$NODE_EXTRA_CA_CERTS" mise upgrade'
+```
+
+Socket does not list mise or aube as supported package managers, so Socket does not guarantee this setup.
+
+## Choosing an installer [​](#choosing-an-installer)
+
+Use [`npm.package_manager`](https://mise.jdx.dev/dev-tools/backends/npm.html#npm.package_manager) to select the installer:
+
+| Setting | Installer | Separate executable required |
+| --- | --- | --- |
+| `auto` (default) | Embedded aube, or npm when `npm.shell_out = true` | Only when using npm |
+| `aube` | Embedded aube | No |
+| `aube_cli` | `aube add --global` | `aube` |
+| `pnpm` | pnpm | `pnpm` |
+| `bun` | Bun | `bun` |
+| `npm` | npm | `npm` |
+
+For example:
+
+```
+[settings]
+npm.package_manager = "pnpm"
+```
+
+An explicit installer takes precedence over `npm.shell_out` for installation. Installer-specific options such as `pnpm_args` apply only to the selected installer.
+
+## Tool options [​](#tool-options)
+
+Set these on the tool's entry in `[tools]`, or inline, as in `'npm:some-tool[allow_low_downloads=true]'`. Options every backend accepts are described under [tool options](https://mise.jdx.dev/dev-tools/tool-options.html).
+
+| Option | Installers | What it does |
+| --- | --- | --- |
+| `allow_builds` | embedded aube, `aube_cli`, pnpm, npm 11.16 or later | Approves dependency build scripts; see [build scripts](#build-scripts-and-supply-chain-checks) |
+| `trust_policy_excludes` | embedded aube, `aube_cli` | Exempts reviewed packages from the trust policy; see [trust policy](#trust-policy) |
+| `allow_low_downloads` | embedded aube, `aube_cli` | Approves the requested package for reputation checks; see [low-download and new packages](#low-download-and-new-packages) |
+| `allow_exotic_deps` | embedded aube, `aube_cli` | Allows dependencies from outside the registry; see [dependencies from outside the registry](#dependencies-from-outside-the-registry) |
+| `aube_args` | `aube_cli` | Extra arguments for `aube add --global` |
+| `pnpm_args` | pnpm | Extra arguments for `pnpm add --global` |
+| `bun_args` | Bun | Extra arguments for `bun install --global` |
+| `npm_args` | npm | Extra arguments for `npm install -g` |
+| `install_env` | `aube_cli`, pnpm, Bun, npm | Environment variables for the installer; see below |
+| `node` | embedded aube | Runs the tool's executables on this mise-managed Node; see below |
+
+### `aube_args`, `pnpm_args`, `bun_args` and `npm_args` [​](#aube-args-pnpm-args-bun-args-and-npm-args)
+
+Raw arguments added to the selected installer's command. Embedded aube ignores `aube_args` with a warning. `npm_args` applies with `npm.package_manager = "npm"`, or with `auto` and `npm.shell_out = true`. For example, to set pnpm's log level:
+
+```
+[tools]
+"npm:some-tool" = { version = "latest", pnpm_args = "--loglevel=warn" }
+```
+
+### `install_env` [​](#install-env)
+
+Set environment variables for an external installer (`aube_cli`, `pnpm`, `bun` or `npm`). Embedded aube runs inside mise rather than as a separate process, so it ignores `install_env` with a warning. For install-scoped aube settings, use `allow_builds`, `allow_exotic_deps`, `allow_low_downloads` or `trust_policy_excludes`; set anything else in mise's own environment.
+
+```
+[settings]
+npm.package_manager = "npm"
+
+[tools]
+"npm:some-tool" = { version = "latest", install_env = { NODE_OPTIONS = "--max-old-space-size=4096" } }
+```
+
+### `node` [​](#node)
+
+Pin the Node a CLI runs on, separately from the project's Node. Without it, an npm executable starts with `#!/usr/bin/env node` and runs on whichever `node` is on `PATH`, so a project that pins an older Node can break a globally installed CLI.
+
+```
+[tools]
+"npm:@earendil-works/pi-coding-agent" = { version = "0.86.1", node = "26" }
+```
+
+mise installs the selected Node alongside the tool and writes the tool's launchers with that Node's absolute path. `PATH` is left alone, so processes the CLI starts still see the project's `node`. `mise prune` keeps the bound Node while a tool uses it.
+
+- Only the embedded aube installer can bind executables. With another `npm.package_manager`, the option is an error.
+- The binding is fixed when the tool installs. A tool with `node` is installed apart from the same version without it, and each `node` value gets its own copy, so two projects that pin different Nodes do not fight over one install. Changing `node` installs a new copy, and `mise prune` removes the old one once nothing uses it; a newer Node matching the same request takes effect on the next reinstall.
+- The selected Node is not yet recorded in `mise.lock`, so locked mode ( `--locked`, `locked = true` or `tool_config.locked`) refuses the option.
+
+## Settings [​](#settings)
+
+Set these under `[settings]` in a config file, with [`mise settings set`](https://mise.jdx.dev/cli/settings/set.html), or with a setting's environment variable where it has one. See [which value wins](https://mise.jdx.dev/configuration/settings.html#which-value-wins) when a setting is set in more than one place.
+
+### `npm.package_manager`[Permalink to npm.package\_manager](#npm.package_manager)
+
+Package manager that installs `npm:` tools.
 
 - Type: `string`
-- Env: `MISE_NPM_PACKAGE_MANAGER`
-- Default: `npm`
+- Default: `"auto"`
+- Environment variable: `MISE_NPM_PACKAGE_MANAGER`
+- Choices:
+  - `auto`: the embedded aube, or npm when `npm.shell_out` is on
+  - `npm`: `npm install -g`
+  - `aube`: the embedded aube, even when `npm.shell_out` is on
+  - `aube_cli`: a standalone `aube` executable
+  - `bun`: bun
+  - `pnpm`: pnpm
 
-Package manager to use for installing npm packages. Can be one of:- `npm` (default) - `bun`- `pnpm`
+Every value except `auto` and `aube` needs that executable on `PATH`. Options such as `pnpm_args` apply only to the package manager they name. See [Choosing an installer](https://mise.jdx.dev/dev-tools/backends/npm.html#choosing-an-installer).
+
+### `npm.provenance`[Permalink to npm.provenance](#npm.provenance)
+
+Verify the Sigstore provenance npm publishes for an `npm:` tool's own package.
+
+- Type: `boolean`
+- Default: `true`
+- Environment variable: `MISE_NPM_PROVENANCE`
+
+On by default. `mise install` fetches the attestations the public npm registry holds for the tool's package and requires the SLSA provenance among them to verify against the integrity hash the install locks. A package that publishes no provenance, or a private registry that serves none, installs as it does with this off. Provenance must come from GitHub Actions or from CI on gitlab.com; provenance built anywhere else, such as on a self-hosted GitLab, is not accepted yet, so such a package fails to install while this is on.
+
+The first install with this on records the repository the provenance names in `mise.lock` (lockfile revision 4). Later installs of that version must show the same repository, and a package that has stopped publishing provenance is refused.
+
+Only the embedded aube package manager verifies provenance. An install through another [`npm.package_manager`](#npm.package_manager), and one of a local archive pinned only by a checksum, installs unchecked. The `provenance` category of [`paranoid`](https://mise.jdx.dev/configuration/settings.html#paranoid) turns verification on even when this is off, and makes those installs an error instead. If npm's attestation lookup fails, [`provenance_api_failures_fatal`](https://mise.jdx.dev/configuration/settings.html#provenance_api_failures_fatal) decides whether the install fails or goes on unchecked, unless `mise.lock` pins a repository. Set this to `false` to skip verification, for example behind a network that blocks Sigstore's trust roots.
+
+### `npm.shell_out`[Permalink to npm.shell\_out](#npm.shell_out)
+
+Use the npm CLI instead of mise's built-in client for `npm:` version metadata and default installs.
+
+- Type: `boolean`
+- Default: `false`
+- Environment variable: `MISE_NPM_SHELL_OUT`
+
+With this on, mise runs `npm view` for version metadata, and the default `auto` [`npm.package_manager`](#npm.package_manager) installs with `npm install -g` instead of the embedded aube. An explicit package manager, including `aube`, is used as chosen. npm must be installed.
+
+Use it for npm behavior the built-in client does not replicate, or to debug a registry problem with npm itself. See [Private registries](https://mise.jdx.dev/dev-tools/backends/npm.html#registry-configuration) for the npm configuration the built-in client reads.
+
+## Troubleshooting [​](#troubleshooting)
+
+| Symptom | What to do |
+| --- | --- |
+| `node` is missing when the CLI starts | Add `node` to `[tools]`, or set the tool's [`node`](#node) option. |
+| A native dependency is missing | Its build script did not run. Approve only that package with [`allow_builds`](#build-scripts-and-supply-chain-checks). |
+| Version listing works but installation fails | Check which installer you selected and whether it can read the registry and credentials. |
+| aube refuses a package for trust, downloads or source | Read the error, then the matching section under [supply-chain checks](#build-scripts-and-supply-chain-checks). |
+
+### Investigating trust downgrades [​](#investigating-trust-downgrades)
+
+A `trustPolicy=no-downgrade` failure is a supply-chain signal, not an ordinary version-resolution error. It means an earlier release had stronger npm trusted-publisher, staged-publish or provenance evidence than the selected release. Before you add an exception:
+
+1. Inspect the npm release, its source tag or commit, the publisher identity and the tarball. Compare the metadata with npmjs.org and confirm nothing appears tampered with.
+2. Check whether the maintainer published manually, backported outside the trusted workflow, skipped provenance, or used a registry that stripped metadata.
+3. Report inconsistent evidence upstream. Release drift belongs with the package's maintainer; metadata present on npmjs.org but missing from a proxy or mirror belongs with that registry's operator.
+4. Exempt only the reviewed version, as `"<package>@<version>"` in [`trust_policy_excludes`](#trust-policy). A bare package name exempts every future version.
+
+With the default `auto` installer, `mise settings npm.shell_out=true` switches to the npm CLI and skips this check entirely, so use it only as a last resort. An explicit `npm.package_manager = "aube_cli"` still installs with standalone aube and keeps the check.
+
+Implementation: [`src/backend/npm.rs`](https://github.com/jdx/mise/blob/main/src/backend/npm.rs).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/backends/npm.md)
+
+Last updated:
+
+Pager
+
+[Previous pagehttp](https://mise.jdx.dev/dev-tools/backends/http.html)
+
+[Next pagepackslip](https://mise.jdx.dev/dev-tools/backends/packslip.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

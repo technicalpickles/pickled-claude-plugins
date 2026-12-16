@@ -1,120 +1,104 @@
----
-title: "Conda Backend | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
+conda backend [​](#conda-backend)
 
-# Conda Backend experimental [​](#conda-backend)
+The `conda` backend installs command-line packages and their dependencies from [conda-forge](https://conda-forge.org/) or another conda channel. mise solves and downloads the packages itself, so you do not need conda, mamba or micromamba.
 
-You may install packages directly from [conda-forge](https://conda-forge.org/) and other Anaconda channels without needing conda or mamba installed.
+## Requirements [​](#requirements)
 
-This backend fetches pre-built packages from the anaconda.org API and extracts them directly, making it a lightweight way to install conda packages as standalone CLI tools.
+Nothing beyond mise. The package must be built for your platform, or be a `noarch` package; mise picks the platform's conda subdirectory:
 
-The code for this is inside the mise repository at [`./src/backend/conda.rs`](https://github.com/jdx/mise/blob/main/src/backend/conda.rs).
+| Platform | Conda subdir |
+| --- | --- |
+| Linux x64 | `linux-64` |
+| Linux ARM64 | `linux-aarch64` |
+| macOS x64 | `osx-64` |
+| macOS ARM64 | `osx-arm64` |
+| Windows x64 | `win-64` |
 
-## Dependencies [​](#dependencies)
-
-None. Unlike other conda tools, this backend does not require conda, mamba, or micromamba to be installed. It downloads and extracts packages directly from anaconda.org.
+The solver also considers `noarch` packages. A `noarch` package can still depend on platform-specific packages, so it is not guaranteed to install on every host. Native requirements such as a compatible libc or GPU driver still come from the host.
 
 ## Usage [​](#usage)
 
-The following installs the latest version of [ruff](https://anaconda.org/conda-forge/ruff) and sets it as the active version on PATH:
+Install FFmpeg in the current project and run it:
 
 sh
 
 ```
-$ mise use -g conda:ruff
-$ ruff --version
-ruff 0.8.0
+mise use conda:ffmpeg
+mise exec -- ffmpeg -version
 ```
 
-The version will be set in `~/.config/mise/config.toml` with the following format:
-
-toml
+This writes the following to `mise.toml`. Add `-g` for your global config.
 
 ```
 [tools]
-"conda:ruff" = "latest"
+"conda:ffmpeg" = "latest"
 ```
 
-### Specifying a Version [​](#specifying-a-version)
+Run `mise ls-remote conda:ffmpeg` to list versions, and pin one with `mise use conda:ffmpeg@8.1.2`.
 
-sh
+## How commands run [​](#how-commands-run)
 
-```
-mise use -g conda:ruff@0.7.0
-```
+Each package is installed into its own conda prefix with its dependencies. Only the requested package's commands reach your `PATH`; its dependencies' commands do not.
 
-### Using a Different Channel [​](#using-a-different-channel)
+If the prefix needs activating (the package ships `etc/conda/activate.d` scripts, the prefix's `bin` directory holds executables from its dependencies, or one of its commands is a script), mise starts its commands through a launcher. The launcher sets `CONDA_PREFIX`, puts the prefix's executables ahead of your `PATH`, and runs the activation scripts. Programs the command starts inherit that `PATH`.
 
-By default, packages are installed from `conda-forge`. You can specify a different channel:
+A single-binary package such as `conda:ripgrep` needs no activation, so on Unix mise symlinks its commands directly. They start without an extra shell process but do not see `CONDA_PREFIX`. On Windows every command goes through a launcher.
 
-sh
+mise solves one package per tool in an isolated prefix. It does not read or maintain an `environment.yml`.
 
-```
-mise use -g "conda:ruff[channel=bioconda]"
-```
+## Mirrors [​](#mirrors)
 
-Or in `mise.toml`:
+To fetch conda-forge or another channel through a mirror, map its URL with [`url_replacements`](https://mise.jdx.dev/url-replacements.html). mise applies the replacements to channel metadata and package downloads, and refuses a replacement that would send credentials from an `https://` URL to an `http://` one.
 
-toml
+## Tool options [​](#tool-options)
 
-```
-[tools]
-"conda:ruff" = { version = "latest", channel = "bioconda" }
-```
-
-## Platform Support [​](#platform-support)
-
-The conda backend automatically selects the appropriate package for your platform:
-
-| Platform | Conda Subdir |
-| --- | --- |
-| Linux x64 | linux-64 |
-| Linux ARM64 | linux-aarch64 |
-| macOS x64 | osx-64 |
-| macOS ARM64 | osx-arm64 |
-| Windows x64 | win-64 |
-
-If a platform-specific package is not available, the backend will fall back to `noarch` packages.
-
-## Settings [​](#settings)
-
-Set these with `mise settings set [VARIABLE] [VALUE]` or by setting the environment variable listed.
-
-### `conda.channel`[](#conda.channel)
-
-- Type: `string`
-- Env: `MISE_CONDA_CHANNEL`
-- Default: `conda-forge`
-
-Default conda channel when installing packages with the conda backend. Override per-package with `conda:package[channel=bioconda]`.
-
-The most common channels are:- `conda-forge` - Community-maintained packages (default) - `bioconda` - Bioinformatics packages - `nvidia` - NVIDIA CUDA packages
-
-## Tool Options [​](#tool-options)
-
-The following [tool-options](https://mise.jdx.dev/dev-tools/#tool-options) are available for the `conda` backend—these go in `[tools]` in `mise.toml`.
+Set these on the tool's entry in `[tools]`, or inline, as in `'conda:my-tool[channel=my-team]'`. Options every backend accepts are described under [tool options](https://mise.jdx.dev/dev-tools/tool-options.html).
 
 ### `channel` [​](#channel)
 
-Override the conda channel for a specific package:
-
-toml
+Install one package from a channel other than [`conda.channel`](https://mise.jdx.dev/dev-tools/backends/conda.html#conda.channel), which defaults to `conda-forge`:
 
 ```
 [tools]
-"conda:bioconductor-deseq2" = { version = "latest", channel = "bioconda" }
+"conda:my-tool" = { version = "latest", channel = "my-team" }
 ```
 
-## Common Channels [​](#common-channels)
+The value can be a channel name on anaconda.org or a full channel URL, such as `https://conda.example.com/my-team`, for a private or mirrored conda server.
 
-- `conda-forge` - Community-maintained packages (default)
-- `bioconda` - Bioinformatics packages
-- `nvidia` - NVIDIA CUDA packages
+mise solves against that one channel, so the package and all of its dependencies must come from it. Channels that build on conda-forge, such as bioconda, usually cannot be used on their own for this reason.
 
-## Limitations [​](#limitations)
+## Settings [​](#settings)
 
-- Only installs single packages, not full conda environments with dependencies
-- Best suited for standalone CLI tools that don't require complex dependency trees
-- Does not manage Python environments or package dependencies like full conda/mamba
+Set these under `[settings]` in a config file, with [`mise settings set`](https://mise.jdx.dev/cli/settings/set.html), or with a setting's environment variable where it has one. See [which value wins](https://mise.jdx.dev/configuration/settings.html#which-value-wins) when a setting is set in more than one place.
+
+### `conda.channel`[Permalink to conda.channel](#conda.channel)
+
+Channel for `conda:` tools that do not set their own.
+
+- Type: `string`
+- Default: `"conda-forge"`
+- Environment variable: `MISE_CONDA_CHANNEL`
+
+The package and all of its dependencies must come from this one channel. Override it for one tool with the [`channel`](https://mise.jdx.dev/dev-tools/backends/conda.html#channel) tool option.
+
+## Troubleshooting [​](#troubleshooting)
+
+| Symptom | What to check |
+| --- | --- |
+| Command not found | Check that the package itself provides that command. Commands from its dependencies are not put on your `PATH`. |
+| Solving fails | Check that the package and every dependency exist in the selected channel for the platform named in the error. |
+| Package is not available | It may not be built for your platform; look for your subdir in the package's files on anaconda.org. |
+
+Implementation: [`src/backend/conda.rs`](https://github.com/jdx/mise/blob/main/src/backend/conda.rs).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/backends/conda.md)
+
+Last updated:
+
+Pager
+
+[Previous pagecargo](https://mise.jdx.dev/dev-tools/backends/cargo.html)
+
+[Next pagedotnet](https://mise.jdx.dev/dev-tools/backends/dotnet.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

@@ -144,6 +144,17 @@ Or ignore `mise.local.toml` and `.mise.local.toml` in the global gitignore once,
 
 The `npm:` backend installs without node, but the installed bin shims run whichever `node` is first on `PATH`. Keep a node on `PATH` wherever an `npm:` tool is used.
 
+## Trust
+
+mise loads a config's code-running parts (templates, `[env]`, `[hooks]`, `[settings]`, tool options, `path:` versions) only after the config is trusted. Reference: [references/cli/trust-html.md](references/cli/trust-html.md), [references/guides/security-html.md](references/guides/security-html.md).
+
+- **Check**: `mise trust --show` lists configs here and in parent directories with their status. Fix an untrusted one with `mise trust [path]`; `--all` trusts every config in the current directory, its parents and subdirectories.
+- **Revoke**: `mise trust --untrust [path]`. Skip a config for good: `mise trust --ignore`.
+- **`--list` and `--revoke` don't exist.** Don't invent them.
+- **Often needs nothing.** `mise run`, `mise <task>`, `mise install`, `mise exec` and `mise watch` trust their active config automatically. A plain config (only `min_version`, `[tools]` with plain version strings, and `[tasks]` without `secrets`, no template syntax) loads without trust.
+- **Worktrees.** Trusting a config in the main checkout also trusts the same path in its git worktrees. A config at a different path in a worktree still needs its own trust. Newer mise (2026.12) adds `mise trust --worktrees` for every checkout, bare-repo worktrees included.
+- **Paranoid mode** ([references/guides/paranoid-html.md](references/guides/paranoid-html.md)) turns off the auto-trust and the plain-config exemption: every config outside global and system needs trust tied to its contents.
+
 ## Troubleshooting "Command Not Found"
 
 When a tool should be available but isn't found:
@@ -194,12 +205,32 @@ Then restart your shell or `source` the rc file.
 
 #### Config file not trusted
 
-**Symptom**: mise shows trust warning, tools not activated
+**Symptom**: mise shows a trust warning or "untrusted config" error, tools not activated
 
-**Fix**:
+**Fix**: `mise trust` (see [Trust](#trust)). The global `~/.config/mise/config.toml` can show up untrusted too; the same command fixes it.
+
+#### "No version is set for shim: <tool>"
+
+**Meaning**: the tool's shim ran in a directory where no config selects a version of it, so mise refuses to guess. Usually the tool is installed, just not selected here (a `shellcheck` or `terraform` shim outside any project that pins it).
+
+**Fix**: pick one.
 ```bash
-mise trust
+mise use -g shellcheck@0.10.0   # select it globally
+mise use shellcheck@0.10.0      # or in this project's config
+mise x shellcheck@0.10.0 -- shellcheck foo.sh   # one-off
+mise ls shellcheck              # what's installed / which config selects it
 ```
+Newer mise (2026.12) can instead fall back to the latest installed version with the `shims.fallback_to_installed` setting; 2026.11.6 doesn't have it. See [references/dev-tools/shims-html.md](references/dev-tools/shims-html.md).
+
+#### Parent-directory configs leak into nested repos
+
+**Symptom**: a repo checked out under another mise project (a clone inside a monorepo or workspace, a worktree under `.claude/worktrees/`) gets that project's tools, env and hooks, or its pins win over what you expect.
+
+**Diagnose**: `mise config ls` lists every config in effect, lowest to highest precedence; deeper directories override parents.
+```bash
+mise config ls
+```
+**Fix**: add the tool to the nested repo's own `mise.toml` (it overrides the parent's), or skip the parent's config with `ignored_config_paths` (set in `.miserc.toml` or `MISE_IGNORED_CONFIG_PATHS`; it isn't a `mise.toml` setting). See [references/configuration/configuration-html.md](references/configuration/configuration-html.md).
 
 #### Tool not installed for current directory
 
@@ -207,8 +238,8 @@ mise trust
 
 **Diagnose**:
 ```bash
-# Check what config file applies
-mise config
+# Check what config files apply
+mise config ls
 
 # Check if there's a local config overriding global
 cat mise.toml .mise.toml .tool-versions 2>/dev/null
@@ -252,4 +283,9 @@ eval "$(mise activate zsh)"
 - [references/cli/activate-html.md](references/cli/activate-html.md) - Shell activation
 - [references/cli/which-html.md](references/cli/which-html.md) - Path resolution
 - [references/dev-tools/shims-html.md](references/dev-tools/shims-html.md) - Shims vs PATH activation
-- [references/guides/getting-started.md](references/guides/getting-started.md) - Setup guide
+- [references/guides/getting-started-html.md](references/guides/getting-started-html.md) - Setup guide
+- [references/cli/trust-html.md](references/cli/trust-html.md) - Trust model and flags
+- [references/guides/security-html.md](references/guides/security-html.md) - Configuration trust and other security controls
+- [references/guides/paranoid-html.md](references/guides/paranoid-html.md) - Paranoid mode
+- [references/cli/config/ls-html.md](references/cli/config/ls-html.md) - Which configs apply
+- [references/configuration/configuration-html.md](references/configuration/configuration-html.md) - mise.toml and config hierarchy

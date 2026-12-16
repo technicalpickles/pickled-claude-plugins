@@ -1,74 +1,140 @@
----
-title: "mise upgrade | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
-
 # `mise upgrade` [​](#mise-upgrade)
 
-- **Usage**: `mise upgrade [FLAGS] [TOOL@VERSION]…`
-- **Aliases**: `up`
-- **Source code**: [`src/cli/upgrade.rs`](https://github.com/jdx/mise/blob/main/src/cli/upgrade.rs)
+- **Usage:** `mise upgrade [FLAGS] [INSTALLED_TOOL@VERSION]…`
+- **Aliases:** `up`
+- **Effect:** modifies state
+- **Source code:** [`src/cli/upgrade.rs`](https://github.com/jdx/mise/blob/main/src/cli/upgrade.rs)
 
-Upgrades outdated tools
+Upgrade outdated tools
 
-By default, this keeps the range specified in mise.toml. So if you have node@20 set, it will upgrade to the latest 20.x.x version available. See the `--bump` flag to use the latest version and bump the version in mise.toml.
+By default, keeps the range in mise.toml: with `node = "20"`, it installs the newest 20.x release. Use `--bump` to upgrade to the newest release overall and update the version in mise.toml. Also updates mise.lock when lockfiles are enabled; see <https://mise.jdx.dev/dev-tools/mise-lock.html>
 
-This will update mise.lock if it is enabled, see [https://mise.jdx.dev/configuration/settings.html#lockfile](https://mise.jdx.dev/configuration/settings.html#lockfile)
+The version you upgraded from is removed after the `upgrade.prune_after` setting's grace period unless a tracked config or tool stub still uses it. Pass `--prune` to remove it now or `--no-prune` to keep it. A replaced system install that needs `sudo` to remove is kept instead, because later commands never prompt for a password; pass `--prune` or run `mise prune --system` to remove it.
 
 ## Arguments [​](#arguments)
 
-### `[TOOL@VERSION]…` [​](#tool-version)
+- **`[INSTALLED_TOOL@VERSION]…`** — Tools to upgrade, such as node@20 python@3.10
 
-Tool(s) to upgrade e.g.: node@20 python@3.10 If not specified, all current tools will be upgraded
+  Upgrades every configured tool when omitted.
 
 ## Flags [​](#flags)
 
-### `-i --interactive` [​](#i-interactive)
+- **`-b --bump`** — Upgrade past the configured range to the newest release, and update the config to match
 
-Display multiselect menu to choose which tools to upgrade
+  The config keeps its precision: `node = "20"` becomes `node = "22"`, and `node = "20.0.0"` becomes `node = "22.1.0"`. If you name a version on the command line ( `node@latest`, `node@3`, or `node@prefix:3`), that request is written instead; `mise upgrade node@latest --bump` writes `latest`. With the `pin` setting on, a version request such as `node@3` is written as the version it resolved to, and a bare `mise upgrade --bump` writes the resolved version for every request that is not exact, such as `latest` or `20`. Requests that do not come from a config file mise can write, such as `MISE_NODE_VERSION`, are upgraded but not written.
+- **`--pin`** — With --bump, write the resolved version instead of keeping the request's precision
 
-### `-j --jobs <JOBS>` [​](#j-jobs-jobs)
+  `node = "latest"` and `node = "20"` become `node = "24.14.0"`. A named request such as `node@3` is written as the version it resolved to. Make this the default with the `pin` setting ( `MISE_PIN=1`).
+- **`-i --interactive`** — Choose which tools to upgrade from a multiselect menu
+- **`-j --jobs <JOBS>`** — Number of jobs to run in parallel (default: the `jobs` setting)
 
-Number of jobs to run in parallel [default: 4]
+  **Environment Variable:** `MISE_JOBS`
+- **`-n --dry-run`** — Show what would change without changing anything
+- **`-x --exclude <INSTALLED_TOOL>`** — Tools to exclude from upgrading, such as go python
+- **`--vulnerable`** — Only upgrade tools with a known vulnerability
 
-### `-l --bump` [​](#l-bump)
+  Looks up the installed versions in OSV.dev, as `mise audit` does, and upgrades only the affected tools: within their configured range, or to the newest release with `--bump`. Warns about affected tools that have no newer version to upgrade to, and about upgrades that are still affected.
+- **`--dry-run-code`** — Like --dry-run, but exit with code 1 if there are outdated tools
 
-Upgrades to the latest version available, bumping the version in mise.toml
+  Use it in scripts that check whether tools need upgrading.
+- **`--inactive`** — Also upgrade installed tools that the current config does not request
+- **`--global`** — Only upgrade tools defined in the global config
 
-For example, if you have `node = "20.0.0"` in your mise.toml but 22.1.0 is the latest available, this will install 22.1.0 and set `node = "22.1.0"` in your config.
+  Upgrades the requests in the global and system config (\~/.config/mise/config.toml, /etc/mise/config.toml), even where a project config or a `MISE_<TOOL>_VERSION` environment variable sets its own version of the tool. It runs as if from outside any project, so project config, lockfiles, and `[env]` are neither read nor changed. Tools that update themselves, such as coding agents, run this instead of their own updater; see <https://mise.jdx.dev/dev-tools/self-updating-tools.html>
+- **`--local`** — Deprecated alias for --no-global
 
-It keeps the same precision as what was there before, so if you instead had `node = "20"`, it would change your config to `node = "22"`.
+  Removed in mise 2027.7.0.
+- **`--no-global`** — Only upgrade tools defined in project config files
 
-### `-n --dry-run` [​](#n-dry-run)
+  Skips tools defined in the global config (\~/.config/mise/config.toml) and tools set through `MISE_<TOOL>_VERSION` environment variables.
+- **`--minimum-release-age <MINIMUM_RELEASE_AGE>`** — Only upgrade to versions released before this date or older than this duration
 
-Just print what would be done, don't actually do it
+  Supports absolute dates such as "2024-06-01" and relative durations such as "90d" or "1y".
 
-### `--raw` [​](#raw)
+  Applies only to requests that can match several versions, such as "20" or "latest". Exact versions such as "22.5.0" are not filtered.
+- **`--no-prune`** — Do not uninstall the versions that were upgraded away from
 
-Directly pipe stdin/stdout/stderr from plugin to user Sets --jobs=1
+  The old version is left in place and is not scheduled for removal. Use this when something outside mise points at the install directory.
 
-Examples:
+  Set `upgrade.auto_prune = false` to make this the default.
+- **`--prune`** — Immediately uninstall the versions that were upgraded away from
+
+  Use this to bypass `upgrade.prune_after`, or to override `upgrade.auto_prune = false` for a single run.
+- **`--raw`** — Connect the install commands' stdin, stdout, and stderr to the terminal
+
+  Implies `--jobs=1`.
+- **`-h --help`** — Print help
+
+## Examples [​](#examples)
+
+Upgrade every configured tool within its range
 
 ```
-# Upgrades node to the latest version matching the range in mise.toml
-$ mise upgrade node
-
-# Upgrades node to the latest version and bumps the version in mise.toml
-$ mise upgrade node --bump
-
-# Upgrades all tools to the latest versions
-$ mise upgrade
-
-# Upgrades all tools to the latest versions and bumps the version in mise.toml
-$ mise upgrade --bump
-
-# Just print what would be done, don't actually do it
-$ mise upgrade --dry-run
-
-# Upgrades node and python to the latest versions
-$ mise upgrade node python
-
-# Show a multiselect menu to choose which tools to upgrade
-$ mise upgrade --interactive
+mise upgrade
 ```
+
+Upgrade only node
+
+```
+mise upgrade node
+```
+
+Upgrade every tool to its newest release and update mise.toml
+
+```
+mise upgrade --bump
+```
+
+Show what would be upgraded
+
+```
+mise upgrade --dry-run
+```
+
+Upgrade everything except go
+
+```
+mise upgrade --exclude go
+```
+
+Choose tools from a menu
+
+```
+mise upgrade --interactive
+```
+
+Upgrade only tools with a known vulnerability (see `mise audit`)
+
+```
+mise upgrade --vulnerable
+```
+
+Upgrade claude within the global config's request, leaving project config alone
+
+```
+mise upgrade --global claude
+```
+
+Deprecation:
+
+The `-l` shorthand for `--bump` is deprecated and will be removed in mise 2027.8.5. Use `-b` or `--bump` instead.
+
+The `--local` flag is deprecated in favor of `--no-global`. mise warns about it from 2027.1.0 and removes it in 2027.7.0.
+
+## Related documentation [​](#related-documentation)
+
+- [Upgrading tools](https://mise.jdx.dev/dev-tools/#upgrade-tools).
+- [All commands](https://mise.jdx.dev/cli/).
+- [Global flags and argument syntax](https://mise.jdx.dev/cli/#global-flags).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/cli/upgrade.md)
+
+Last updated:
+
+Pager
+
+[Previous pagemise unuse](https://mise.jdx.dev/cli/unuse.html)
+
+[Next pagemise use](https://mise.jdx.dev/cli/use.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

@@ -1,67 +1,75 @@
----
-title: "HTTP Backend | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
+http backend [​](#http-backend)
 
-# HTTP Backend [​](#http-backend)
-
-You may install tools directly from HTTP URLs using the `http` backend. This backend downloads files from any HTTP/HTTPS URL and is ideal for tools that distribute pre-built binaries or archives through direct download links.
-
-The code for this is inside of the mise repository at [`./src/backend/http.rs`](https://github.com/jdx/mise/blob/main/src/backend/http.rs).
+The `http` backend installs a binary, script or archive from a download URL. Use it when a tool has no release backend, or for artifacts you host yourself. The [s3 backend](https://mise.jdx.dev/dev-tools/backends/s3.html) shares its download, verification and extraction options.
 
 ## Usage [​](#usage)
 
-The following installs a tool from a direct HTTP URL:
+Replace the example URL with an artifact for your platform, then install it in the current project:
 
 sh
 
 ```
-mise use -g http:my-tool[url=https://example.com/releases/my-tool-v1.0.0.tar.gz]@1.0.0
+mise use 'http:my-tool[url=https://example.com/releases/my-tool-v1.0.0.tar.gz]@1.0.0'
+mise exec -- my-tool --version
 ```
 
-The version will be set in `~/.config/mise/config.toml` with the following format:
-
-toml
-
-```
-[tools]
-"http:my-tool" = { version = "1.0.0", url = "https://example.com/releases/my-tool-v1.0.0.tar.gz" }
-```
-
-## Supported HTTP Syntax [​](#supported-http-syntax)
-
-- **HTTP with URL parameter:** `http:my-tool[url=https://example.com/releases/my-tool-v1.0.0.tar.gz]@1.0.0`
-
-## Tool Options [​](#tool-options)
-
-The following [tool-options](https://mise.jdx.dev/dev-tools/#tool-options) are available for the `http` backend—these go in `[tools]` in `mise.toml`.
-
-### `url` (Required) [​](#url-required)
-
-Specifies the HTTP URL to download the tool from. The URL supports templating with ``:
-
-toml
-
-```
-[tools]
-"http:my-tool" = { version = "1.0.0", url = "https://example.com/releases/my-tool-v{{version}}.tar.gz" }
-```
-
-You can also use static URLs without templating:
-
-toml
+Quote the argument so the shell does not expand the brackets. This writes the URL and version to `mise.toml`. Add `-g` for a global tool.
 
 ```
 [tools]
 "http:my-tool" = { version = "1.0.0", url = "https://example.com/releases/my-tool-v1.0.0.tar.gz" }
 ```
 
-### Platform-specific URLs [​](#platform-specific-urls)
+The name after `http:` is your choice; it names the tool and its install directory. Use `https://` URLs, and pin the artifact with a lockfile or a [checksum](#verification).
 
-For tools that need different downloads per platform, use the table format:
+With a fixed URL, the version is only a label: changing it does not change what is downloaded. To follow releases, put `{{ version }}` in the URL (see [URL templates](#template-variables)). mise cannot find versions from a download URL, so `latest` and `mise ls-remote` work only when you also set [`version_list_url`](#version-list-url).
 
-toml
+## URL templates [​](#template-variables)
+
+### `url` [​](#url-required)
+
+The download URL: `https://`, `http://` or `file://`. Set it at the top level, or per platform under `platforms.<os>-<arch>.url`; a tool needs one or the other. The URL is a [Tera template](https://mise.jdx.dev/templates.html). Write values in double braces:
+
+```
+[tools]
+"http:my-tool" = { version = "1.0.0", url = "https://example.com/releases/my-tool-v{{ version }}.tar.gz" }
+```
+
+- `{{ version }}`: the version being installed Tera filters work on it, for example `{{ version | replace(from='-build1', to='') }}`.
+- `{{ os() }}`: `linux`, `macos` or `windows`
+- `{{ arch() }}`: `x64` or `arm64`
+- `{{ os_family() }}`: `unix` or `windows`
+- `{{ libc() }}`: `gnu` or `musl`
+- `{{ avx2() }}`: `yes` or `no`
+
+`os()`, `arch()`, `libc()` and `avx2()` take keyword arguments that rename a value, for a project that uses other names. HashiCorp uses `darwin` for macOS and `amd64` for x64:
+
+```
+[tools]
+"http:sentinel" = {
+  version = "0.26.3",
+  url = 'https://releases.hashicorp.com/sentinel/{{ version }}/sentinel_{{ version }}_{{ os(macos="darwin") }}_{{ arch(x64="amd64") }}.zip',
+}
+```
+
+This downloads `sentinel_0.26.3_darwin_arm64.zip` on macOS arm64, `sentinel_0.26.3_darwin_amd64.zip` on macOS x64 and `sentinel_0.26.3_linux_amd64.zip` on Linux x64. Use a single-quoted TOML string when the template contains double quotes, as here.
+
+The single-brace placeholder `{version}` is deprecated: mise warns when a URL uses it, and mise 2027.3.0 stops accepting it. Write `{{ version }}` instead.
+
+### Local files [​](#local-files)
+
+A `file://` URL installs an archive that is already on disk, such as one downloaded by hand on a restricted network. mise copies it instead of downloading it, then verifies, extracts and links it the same way. Add a `checksum` so a local file is verified too:
+
+```
+[tools]
+"http:my-tool" = { version = "1.0.0", url = "file:///opt/archives/my-tool-v1.0.0-linux-x64.tar.gz", checksum = "sha256:REPLACE_WITH_THE_64_HEX_DIGIT_DIGEST" }
+```
+
+`mise.lock` records the URL as written, so a lockfile that names a local path works only on machines that have the file at that path. Only the `http:` backend reads `file://` URLs, and [safe mode](https://mise.jdx.dev/security.html#safe-mode) reads them only for tools that global or system config requests.
+
+## Per-platform downloads [​](#platform-specific-urls)
+
+When each platform needs a different download, set the URL under `platforms.<os>-<arch>`:
 
 ```
 [tools."http:my-tool"]
@@ -73,48 +81,224 @@ macos-arm64 = { url = "https://example.com/releases/my-tool-v1.0.0-macos-arm64.t
 linux-x64 = { url = "https://example.com/releases/my-tool-v1.0.0-linux-x64.tar.gz" }
 ```
 
-TIP
+Platform keys are `<os>-<arch>` with mise's names, `linux`, `macos` or `windows` and `x64` or `arm64`. mise also accepts `darwin`, `amd64`, `x86_64` and `aarch64`, so `darwin-aarch64` means `macos-arm64`. On a platform with no URL, the install fails with an error that lists the platforms that have one.
 
-You can use either `macos` or `darwin`, and `x64` or `amd64` for platform keys. `macos` and `x64` are preferred in documentation and examples, but all variants are accepted.
+Other download options can be set per platform the same way: `checksum`, `checksum_url`, `size`, `headers`, `headers_forward`, `format`, `strip_components`, `bin_path`, `bin`, `rename_exe`, `filter_bins` and `windows_script_interpreter`. A platform value overrides the top-level one:
 
-OS/architecture values use mise's conventions: `linux`, `macos`, `windows` for operating systems and `x64`, `arm64` for architectures. For platform-specific URLs, use the appropriate platform key (e.g., `macos-x64`, `linux-arm64`) and specify the full URL for each platform.
+```
+[tools."http:my-tool".platforms]
+macos-arm64 = {
+  url = "https://example.com/releases/my-tool-v1.0.0-macos-arm64",
+  checksum = "sha256:REPLACE_WITH_THE_64_HEX_DIGIT_DIGEST",
+  format = "tar.xz",
+}
+```
 
-If you mess up and use something like `darwin-aarch64` mise will try to figure out what you meant and do the right thing anyhow.
+## Version discovery [​](#version-discovery)
+
+Set `version_list_url` so that `mise ls-remote`, `latest` and version prefixes can find versions. mise keeps the order of the list and treats the last entry as the newest. Versions that look like prereleases, such as `2.0.0-rc1`, are left out unless the tool sets `prerelease = true`.
+
+### `version_list_url` [​](#version-list-url)
+
+A URL that returns the list of versions. It is fetched with the tool's [`headers`](#headers).
+
+```
+[tools."http:my-tool"]
+version = "latest"
+url = "https://example.com/releases/my-tool-v{{ version }}.tar.gz"
+version_list_url = "https://example.com/releases/versions.txt"
+```
+
+Without [`version_regex`](#version-regex) or [`version_json_path`](#version-json-path), mise reads these formats and removes a leading `v` from each version:
+
+- Plain text with one version per line; blank lines and lines that start with `#` are skipped
+- A JSON array of strings: `["1.0.0", "1.1.0", "2.0.0"]`
+- A JSON array of objects with a `version`, `tag_name`, `name`, `tag` or `v` field: `[{"version": "1.0.0"}, {"tag_name": "v2.0.0"}]`
+- A JSON object with a `versions`, `releases` or `tags` array: `{"versions": ["1.0.0", "2.0.0"]}`
+
+For releases hosted on GitHub, use the [github backend](https://mise.jdx.dev/dev-tools/backends/github.html) instead.
+
+### `version_regex` [​](#version-regex)
+
+A regular expression that extracts versions from the response, such as an HTML index. mise uses the first capture group, or the whole match when there is none:
+
+```
+[tools."http:my-tool"]
+version = "latest"
+url = "https://example.com/releases/my-tool-v{{ version }}.tar.gz"
+version_list_url = "https://example.com/releases/"
+version_regex = 'my-tool-v(\d+\.\d+\.\d+)\.tar\.gz'
+```
+
+When `version_json_path` is also set, mise uses the JSON path and ignores the regex.
+
+### `version_json_path` [​](#version-json-path)
+
+A jq-like path that extracts versions from a JSON response:
+
+```
+[tools."http:my-tool"]
+version = "latest"
+url = "https://example.com/releases/my-tool-v{{ version }}.tar.gz"
+version_list_url = "https://example.com/api/releases"
+version_json_path = ".[].tag_name"
+```
+
+| Path | Selects |
+| --- | --- |
+| `.` | The root value |
+| `.[]` | Each element of an array |
+| `.[].field` | A field of each array element |
+| `.field` | A field of an object |
+| `.field[]` | Each element of an array in a field |
+| `.field.subfield` | A nested field, such as `.data.versions[]` |
+| `.[?field=value]` | The array elements whose field equals a value |
+
+A filter keeps one channel of an API that returns several, such as Flutter's stable releases:
+
+toml
+
+```
+version_json_path = ".releases[?channel=stable].version"
+```
+
+### `version_expr` [​](#version-expr)
+
+An [expr-lang](https://expr-lang.org/) expression for a rule that a regex or a JSON path cannot express. It receives the response as `body` and the values that `version_regex` or `version_json_path` extracted as `versions`, and returns an array of version strings. Its result becomes the version list.
+
+```
+[tools."http:my-tool"]
+version = "latest"
+url = "https://example.com/releases/my-tool-v{{ version }}.tar.gz"
+version_list_url = "https://example.com/versions.txt"
+version_expr = 'filter(split(body, "\n"), # != "")'
+```
+
+Other examples:
+
+toml
+
+```
+# keys of a JSON object, as in {"versions": {"1.0.0": {}, "2.0.0": {}}}
+version_expr = 'keys(fromJSON(body).versions)'
+```
+
+toml
+
+```
+# sort with mise's version-aware comparator
+version_expr = 'fromJSON(body) | map({ trimPrefix(#.tag_name, "v") }) | sortVersions()'
+```
+
+All [expr-lang built-in functions](https://expr-lang.org/docs/language-definition) are available, such as `fromJSON`, `keys`, `filter`, `map` and `split`. mise adds `sortVersions(array)` for version-aware ordering. Prefer [`version_order = "semver"`](#version-order) when the versions follow semantic versioning, and use `sortVersions()` when the expression needs a sorted value along the way.
+
+[Safe mode](https://mise.jdx.dev/security.html#safe-mode) refuses the expression options (`version_expr`, `version_date_expr`, `version_date_next_expr` and `checksum_expr`) of a tool that project config declares, because nothing limits the memory or time an expression takes. The registry's own expressions still run.
+
+### `version_date_expr` and `version_date_url` [​](#version-date-expr)
+
+A version list without dates cannot take part in [`minimum_release_age`](https://mise.jdx.dev/configuration/settings.html#minimum_release_age): a version with no release date is never held back by the cooldown. When the upstream publishes dates, `version_date_expr` reads them. It is an [expr-lang](https://expr-lang.org/) expression that receives `body` (the `version_list_url` response), `bodies` (see below) and `versions` (the list that `version_expr` produced), and returns a list of `[version, date]` pairs, or a map of version to date. A date is an RFC 3339 timestamp, an HTTP date such as a `Last-Modified` value, or a `YYYY-MM-DD` day; mise skips and warns about any other form.
+
+```
+[tools."http:my-tool"]
+version = "latest"
+url = "https://example.com/releases/my-tool-v{{ version }}.tar.gz"
+version_list_url = "https://example.com/releases.json"
+version_expr = 'map(fromJSON(body).releases, { #.version })'
+version_date_expr = 'map(fromJSON(body).releases, { [#.version, #.published_at] })'
+```
+
+Versions that the expression leaves out stay undated, and a version the expression names that is not in the list is ignored. A malformed expression fails the listing.
+
+When the dates live somewhere other than the version list, set `version_date_url`. `body` is then that response, not the version list. An upstream that pages its listing needs `version_date_next_expr`, which sees each page as `body` and its address as `url`, and returns the address of the next page, or `nil` after the last. `bodies` holds every page in order. The next page must be on the same host, because `headers` are sent with every request. A listing that runs past 100 pages fails.
+
+toml
+
+```
+# GCS object listing: 1000 objects a page, with a token for the next one
+version_date_url = "https://storage.googleapis.com/storage/v1/b/my-bucket/o?prefix=releases/"
+version_date_next_expr = 'fromJSON(body).nextPageToken != nil ? split(url, "&pageToken=")[0] + "&pageToken=" + fromJSON(body).nextPageToken : nil'
+version_date_expr = 'map(flatten(map(bodies, { fromJSON(#).items })), { [split(#.name, "/")[1], #.timeCreated] })'
+```
+
+`version_date_url` and `version_date_next_expr` require `version_date_expr`, and all three are sent the same `headers` as `version_list_url`.
+
+### `version_order` [​](#version-order)
+
+Many JSON indexes list versions newest first, which makes the last entry, and so `latest`, the oldest. Set `version_order = "semver"` to order versions that follow semantic versioning by precedence instead:
+
+```
+[tools."http:my-tool"]
+version = "latest"
+version_order = "semver"
+url = "https://example.com/my-tool-{{ version }}.tar.gz"
+version_list_url = "https://example.com/my-tool/releases.json"
+version_json_path = ".[].version"
+```
+
+See [version ordering](https://mise.jdx.dev/dev-tools/versions.html#version-ordering).
+
+## Verification [​](#verification)
+
+With [lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) enabled, mise records a checksum and size on the first install and checks them on every later one. `checksum` and `size` pin values without a lockfile. `checksum_url` names a published checksum: install checks the download against it when neither `checksum` nor a lockfile entry pins the artifact, and `mise lock` records it for every platform.
 
 ### `checksum` [​](#checksum)
 
-Verify the downloaded file with a checksum:
-
-toml
+The expected digest of the download, as `<algorithm>:<hash>` with an algorithm such as `sha256`, `sha512` or `blake3`. Take it from a source you trust:
 
 ```
 [tools."http:my-tool"]
 version = "1.0.0"
 url = "https://example.com/releases/my-tool-v1.0.0.tar.gz"
-checksum = "sha256:a1b2c3d4e5f6789..."
+checksum = "sha256:REPLACE_WITH_THE_64_HEX_DIGIT_DIGEST"
 ```
 
-_Instead of specifying the checksum here, you can use [mise.lock](https://mise.jdx.dev/dev-tools/mise-lock.html) to manage checksums._
+A checksum describes one artifact, so set it [per platform](#platform-specific-urls) when each platform downloads a different file.
 
-### Platform-specific Checksums [​](#platform-specific-checksums)
+### `checksum_url` [​](#checksum-url)
 
-toml
+The URL of a published checksum source. With it, [`mise lock`](https://mise.jdx.dev/dev-tools/mise-lock.html) records checksums for every target platform, including platforms other than the one you run it on, without downloading the artifacts. One machine can then write a complete cross-platform lockfile.
+
+Install fails if the download does not match the published checksum, or if the checksum cannot be resolved. A `checksum` or a `mise.lock` entry for the platform takes precedence.
+
+`checksum_url` is a template, like `url`, and can be set per platform. It can point at an individual checksum file such as `<artifact>.sha256`, holding only the hash or `<hash> <filename>`; at a `SHASUMS` file with one `<hash> <filename>` line per platform, where mise finds the artifact's file name; or at a manifest such as JSON, read with [`checksum_expr`](#checksum-expr). For checksum files, mise takes the algorithm from the file name (`*.sha512`, `SHA512SUMS`, `*.md5`, `*.b3`) and uses sha256 otherwise.
+
+```
+# individual checksum file (one per artifact)
+[tools."http:my-tool"]
+version = "1.0.0"
+url = "https://example.com/releases/my-tool-{{ version }}-{{ os() }}-{{ arch() }}.tar.gz"
+checksum_url = "https://example.com/releases/my-tool-{{ version }}-{{ os() }}-{{ arch() }}.tar.gz.sha256"
+
+# SHASUMS (one file lists every platform)
+[tools."http:other-tool"]
+version = "1.0.0"
+url = 'https://example.com/{{ version }}/other_{{ version }}_{{ os(macos="darwin") }}_{{ arch(x64="amd64") }}.zip'
+checksum_url = 'https://example.com/{{ version }}/other_{{ version }}_SHASUMS'
+```
+
+### `checksum_expr` [​](#checksum-expr)
+
+An [expr-lang](https://expr-lang.org) expression that extracts the checksum from a manifest fetched from `checksum_url`. It receives `body` (the manifest), `version`, `os`, `arch`, `url` (the artifact URL for the target platform) and `filename`. It must return an `<algorithm>:<hash>` string, so build the prefix in the expression: prepend a literal when the algorithm is fixed (`"sha256:" + entry.hash`), or read it from the manifest when it varies (`entry.algo + ":" + entry.hash`).
 
 ```
 [tools."http:my-tool"]
-version = "1.0.0"
+version = "1.10.0"
+checksum_url = "https://example.com/versions.json"
+# find the file whose url equals the artifact url, return sha256:<hash>
+checksum_expr = '"sha256:" + filter(fromJSON(body)[version + ""].files, { #.url == url })[0].sha256'
 
 [tools."http:my-tool".platforms]
-macos-x64 = { url = "https://example.com/releases/my-tool-v1.0.0-macos-x64.tar.gz", checksum = "sha256:a1b2c3d4e5f6789..." }
-macos-arm64 = { url = "https://example.com/releases/my-tool-v1.0.0-macos-arm64.tar.gz", checksum = "sha256:b2c3d4e5f6789..." }
-linux-x64 = { url = "https://example.com/releases/my-tool-v1.0.0-linux-x64.tar.gz", checksum = "sha256:c3d4e5f6789..." }
+linux-x64 = { url = "https://example.com/my-tool-{{ version }}-linux-x86_64.tar.gz" }
+macos-arm64 = { url = "https://example.com/my-tool-{{ version }}-macos-arm64.tar.gz" }
 ```
+
+expr-lang gotchas
+
+Write the predicate as `{ #... }` with a space after `{`, because `{#` starts a Tera comment. To index a map by a value known only at run time, force evaluation with `[version + ""]`: a bare `[version]` is read as the literal key `"version"`.
 
 ### `size` [​](#size)
 
-Verify the downloaded file size:
-
-toml
+The expected size of the download in bytes. The install fails when the size differs. It catches truncated downloads, but it does not replace a checksum.
 
 ```
 [tools."http:my-tool"]
@@ -123,27 +307,66 @@ url = "https://example.com/releases/my-tool-v1.0.0.tar.gz"
 size = "12345678"
 ```
 
-### Platform-specific Size [​](#platform-specific-size)
+## Authentication [​](#authentication)
 
-You can specify different sizes for different platforms:
+For HTTP Basic auth, add the host to your netrc file; see the [`netrc`](https://mise.jdx.dev/configuration/settings.html#netrc) setting. Use `headers` for a token or an API key.
 
-toml
+Credentials in the URL itself stay out of `mise.lock`: userinfo (`https://user:token@host/...`) is removed from the recorded URL, and a URL whose query string carries a credential (`?token=`, `?access_token=`, `?key=`, `?sig=`, `?X-Amz-Signature=` and similar) is refused, so `mise lock` and installs that write the lockfile fail with an error naming the parameter. Move such a credential to `headers` or netrc.
+
+### `headers` [​](#headers)
+
+Extra request headers for the download and for the [`version_list_url`](#version-list-url) and [`checksum_url`](#checksum-url) requests. Use it for a server that needs a bearer token, such as an OCI blob on `ghcr.io`, or an API key header, such as Artifactory's. Values are templates, so a secret can come from the environment:
+
+```
+[tools."http:polaris"]
+version = "0.9.2"
+# ghcr.io accepts a base64-encoded GitHub token as a bearer token
+headers = { Authorization = "Bearer {{ env.GHCR_TOKEN | b64_encode }}" }
+
+[tools."http:polaris".platforms]
+linux-x64 = { url = "https://ghcr.io/v2/acme/polaris/blobs/sha256:...", format = "tar.gz" }
+macos-arm64 = { url = "https://ghcr.io/v2/acme/polaris/blobs/sha256:...", format = "tar.gz" }
+```
+
+mise redacts header values from debug output and does not record them with the installation, and headers do not change where a tool is installed. A `headers` entry replaces any token mise would otherwise send to the same host.
+
+mise sends headers only to the host in `url`. When the server redirects to a different host, port or scheme, mise drops every header for the rest of the redirect chain, which is what GHCR's signed blob URLs need. Headers survive a redirect within the same origin.
+
+### `headers_forward` [​](#headers-forward)
+
+Names the other hosts each header may follow a redirect to. Use it when a server hands off to another host that also needs the credential, such as a CDN. A header with no entry is never forwarded, so each secret reaches only the hosts you list for it:
 
 ```
 [tools."http:my-tool"]
 version = "1.0.0"
+url = "https://releases.example.com/my-tool-{{ version }}.tar.gz"
+headers = { X-Api-Key = "{{ env.RELEASES_KEY }}", Authorization = "Bearer {{ env.RELEASES_TOKEN }}" }
+headers_forward = { X-Api-Key = ["cdn.example.com", "*.assets.example.com"] }
+```
 
-[tools."http:my-tool".platforms]
-macos-x64 = { url = "https://example.com/releases/my-tool-v1.0.0-macos-x64.tar.gz", size = "12345678" }
-macos-arm64 = { url = "https://example.com/releases/my-tool-v1.0.0-macos-arm64.tar.gz", size = "9876543" }
-linux-x64 = { url = "https://example.com/releases/my-tool-v1.0.0-linux-x64.tar.gz", size = "11111111" }
+Here `X-Api-Key` also goes to `cdn.example.com` and to any subdomain of `assets.example.com`, while `Authorization` stays with `releases.example.com`.
+
+- Each value is a host or a list of hosts: an exact host name, or `*.` and a suffix for its subdomains ( `*.example.com` matches `a.example.com` but not `example.com`). A bare `*` and ports are not accepted.
+- Forwarding never steps down to plain HTTP. A chain that is already plain HTTP, because `url` is an `http://` URL, may stay that way.
+- A header dropped at one hop is not restored by a later hop, even when that host is listed.
+- Every name must also appear in `headers`, so a typo is an error instead of a silent no-op.
+
+## Extracting and naming executables [​](#extracting-and-naming-executables)
+
+### `format` [​](#format)
+
+The archive format, such as `tar.gz`, `tar.xz` or `zip`. Without it, mise detects the format from the final URL after redirects, then from the configured URL, so an extensionless download endpoint that redirects to a `.tar.gz` file still works. Set it when neither URL has a useful extension, or to override the detected format:
+
+```
+[tools."http:my-tool"]
+version = "1.0.0"
+url = "https://example.com/releases/my-tool-v1.0.0"
+format = "tar.xz"
 ```
 
 ### `strip_components` [​](#strip-components)
 
-Number of directory components to strip when extracting archives:
-
-toml
+The number of leading directories to remove when extracting an archive:
 
 ```
 [tools."http:my-tool"]
@@ -152,227 +375,131 @@ url = "https://example.com/releases/my-tool-v1.0.0.tar.gz"
 strip_components = 1
 ```
 
-INFO
-
-If `strip_components` is not explicitly set, mise will automatically detect when to apply `strip_components = 1`. This happens when the extracted archive contains exactly one directory at the root level and no files. This is common with tools like ripgrep that package their binaries in a versioned directory (e.g., `ripgrep-14.1.0-x86_64-unknown-linux-musl/rg`). The auto-detection ensures the binary is placed directly in the install path where mise expects it.
-
-### `bin` [​](#bin)
-
-Rename the downloaded binary to a specific name. This is useful when downloading single binaries that have platform-specific names:
-
-toml
-
-```
-[tools."http:docker-compose"]
-version = "2.29.1"
-url = "https://github.com/docker/compose/releases/download/v{version}/docker-compose-linux-x86_64"
-bin = "docker-compose"  # Rename from docker-compose-linux-x86_64 to docker-compose
-```
-
-INFO
-
-When downloading single binaries (not archives), mise automatically removes OS/arch suffixes from the filename. For example, `docker-compose-linux-x86_64` becomes `docker-compose` automatically. Use the `bin` option only when you need a specific custom name.
-
-### `format` [​](#format)
-
-Explicitly specify the archive format when the URL lacks a file extension or has an incorrect extension:
-
-toml
-
-```
-[tools."http:my-tool"]
-version = "1.0.0"
-url = "https://example.com/releases/my-tool-v1.0.0"
-format = "tar.xz"  # Explicitly specify the format
-```
-
-INFO
-
-If `format` is not specified, mise will automatically detect the format from the file extension in the URL. Only use `format` when the URL doesn't have a proper extension or when you need to override the detected format.
-
-### Platform-specific Format [​](#platform-specific-format)
-
-You can specify different formats for different platforms:
-
-toml
-
-```
-[tools."http:my-tool"]
-version = "1.0.0"
-
-[tools."http:my-tool".platforms]
-macos-x64 = { url = "https://example.com/releases/my-tool-v1.0.0-macos-x64", format = "tar.xz" }
-linux-x64 = { url = "https://example.com/releases/my-tool-v1.0.0-linux-x64", format = "tar.gz" }
-windows-x64 = { url = "https://example.com/releases/my-tool-v1.0.0-windows-x64", format = "zip" }
-```
-
-### `version_list_url` [​](#version-list-url)
-
-Fetch available versions from a remote URL. This enables `mise ls-remote` to list available versions for HTTP-based tools:
-
-toml
-
-```
-[tools."http:my-tool"]
-version = "1.0.0"
-url = "https://example.com/releases/my-tool-v{{version}}.tar.gz"
-version_list_url = "https://example.com/releases/versions.txt"
-```
-
-The version list URL can return data in multiple formats:
-
-- **Plain text**: A single version number (e.g., `2.0.53`)
-- **Line-separated**: One version per line
-- **JSON array of strings**: `["1.0.0", "1.1.0", "2.0.0"]`
-- **JSON array of objects**: `[{"version": "1.0.0"}, {"tag_name": "v2.0.0"}]`
-- **JSON object with versions array**: `{"versions": ["1.0.0", "2.0.0"]}`
-
-Version prefixes like `v` are automatically stripped.
-
-### `version_regex` [​](#version-regex)
-
-Extract versions from the version list URL response using a regular expression:
-
-toml
-
-```
-[tools."http:my-tool"]
-version = "1.0.0"
-url = "https://example.com/releases/my-tool-v{{version}}.tar.gz"
-version_list_url = "https://example.com/releases/"
-version_regex = 'my-tool-v(\d+\.\d+\.\d+)\.tar\.gz'
-```
-
-The first capturing group is used as the version. If no capturing group is present, the entire match is used.
-
-### `version_json_path` [​](#version-json-path)
-
-Extract versions from JSON responses using a jq-like path expression:
-
-toml
-
-```
-[tools."http:my-tool"]
-version = "1.0.0"
-url = "https://example.com/releases/my-tool-v{{version}}.tar.gz"
-version_list_url = "https://api.example.com/releases"
-version_json_path = ".[].tag_name"
-```
-
-Supported path expressions:
-
-- `.` - root value
-- `.[]` - iterate over array elements
-- `.[].field` - extract field from each array element
-- `.field` - extract field from object
-- `.field[]` - iterate over array in field
-- `.field.subfield` - nested field access
-- `.data.versions[]` - complex nested paths
-
-Examples:
-
-toml
-
-```
-# GitHub releases API format
-version_json_path = ".[].tag_name"
-
-# Nested versions array
-version_json_path = ".data.versions[]"
-
-# Release info objects
-version_json_path = ".releases[].info.version"
-```
+When neither `strip_components` nor `bin_path` is set, mise removes one level by itself if the archive holds a single top-level directory and no files, as ripgrep's archives do (`ripgrep-14.1.1-x86_64-unknown-linux-musl/rg`).
 
 ### `bin_path` [​](#bin-path)
 
-Specify the directory containing binaries within the extracted archive, or where to place the downloaded file. This supports templating with ``:
+The directory, relative to the install directory, that holds the executables, or where mise places a single downloaded file. It is a template, and setting it turns off the automatic stripping. An absolute path, or one that contains `..`, is rejected.
 
-toml
+For an archive laid out as `my-tool-1.0.0/bin/my-tool`, remove the outer directory as below, or keep it with `bin_path = "my-tool-{{ version }}/bin"`.
 
 ```
 [tools."http:my-tool"]
 version = "1.0.0"
 url = "https://example.com/releases/my-tool-v1.0.0.tar.gz"
-bin_path = "my-tool-{{version}}/bin" # expands to my-tool-1.0.0/bin
+strip_components = 1
+bin_path = "bin"
 ```
 
-**Binary path lookup order:**
+When `bin_path` is not set, mise puts `bin/` in the install directory on `PATH` if it exists, otherwise the `bin/` directory of every immediate subdirectory that has one, and otherwise the install directory.
 
-1. If `bin_path` is specified, use that directory
-2. If `bin_path` is not set, look for a `bin/` directory in the install path
-3. If no `bin/` directory exists, search subdirectories for `bin/` directories
-4. If no `bin/` directories are found, use the root of the extracted directory
+### `filter_bins` [​](#filter-bins)
 
-## Caching Behavior [​](#caching-behavior)
-
-The HTTP backend implements an intelligent caching system to optimize disk usage and installation speed:
-
-### Cache Location [​](#cache-location)
-
-Downloaded and extracted files are cached in `$MISE_CACHE_DIR/http-tarballs/` instead of being stored separately for each tool installation. By default:
-
-- **Linux**: `~/.cache/mise/http-tarballs/`
-- **macOS**: `~/Library/Caches/mise/http-tarballs/`
-
-### Cache Key Generation [​](#cache-key-generation)
-
-Cache keys are generated based on the file content to ensure identical downloads are shared across tools:
-
-1. **Blake3 hash of file content**: When no checksum is provided, mise calculates a Blake3 hash of the downloaded file
-2. **Extraction options**: `strip_components` is included in the cache key since it affects the extracted structure
-
-Example cache directory structure:
+Only these executables go on `PATH`, as a string or an array. mise links them into a `.mise-bins` directory, looking in `bin_path`, `bin/` and the install directory, and puts only that directory on `PATH`. Use it when an archive bundles helpers or its own runtime, such as a private `node`, that would otherwise shadow the ones you installed.
 
 ```
-~/.cache/mise/http-tarballs/
-├── 71f774faa03daf1a58cc3339f8c73e6557348c8e0a2f3fb8148cc26e26bad83f/
-│   ├── extracted/
-│   │   └── bin/my-tool
-│   └── metadata.json
-└── 1c2af379bdf1fed266bc44b49271e2df5b0dafae09f1cc744b3505ec50c84719_strip_1/
-    ├── extracted/
-    │   └── my-tool
-    └── metadata.json
+[tools."http:my-tool"]
+version = "1.0.0"
+url = "https://example.com/releases/my-tool-v1.0.0.tar.gz"
+bin_path = "dist"
+filter_bins = ["my-tool"]
 ```
 
-### Symlinked Installations [​](#symlinked-installations)
+### `bin` [​](#bin)
 
-Tool installations are symlinks to the cached extracted content:
-
-bash
+The name for a downloaded single file, raw or compressed such as `.gz` or `.xz`. It can include a directory, such as `bin/my-tool`. mise already removes OS and architecture suffixes from single-file downloads, so `docker-compose-linux-x86_64` installs as `docker-compose` with no option. The http backend ignores `bin` for archives; use [`rename_exe`](#rename-exe) there.
 
 ```
-~/.local/share/mise/installs/http-my-tool/1.0.0 → ~/.cache/mise/http-tarballs/71f774.../extracted
+[tools."http:my-tool"]
+version = "1.0.0"
+url = "https://example.com/releases/{{ version }}/my-tool-linux-x86_64"
+bin = "mt" # install the file as mt instead of my-tool
 ```
 
-This approach provides several benefits:
+### `rename_exe` [​](#rename-exe)
 
-- **Space efficiency**: Multiple tools using the same tarball share a single cached copy
-- **Faster installations**: Cache hits avoid re-downloading and re-extracting files
-- **Consistency**: Identical file content always uses the same cache entry
-
-### Cache Metadata [​](#cache-metadata)
-
-Each cache entry includes a `metadata.json` file with information about the cached content:
-
-json
+Renames an executable after an archive is extracted, for example to give a kubectl plugin the name kubectl expects. The string form renames the tool's main executable: the one named after the tool, else one whose name contains it, else the first executable mise finds in `bin_path`, `bin/` or the install directory.
 
 ```
-{
-  "url": "https://example.com/releases/my-tool-v1.0.0.tar.gz",
-  "checksum": "sha256:a1b2c3d4e5f6789...",
-  "size": 1024000,
-  "extracted_at": 1703001234,
-  "platform": "macos-arm64"
-}
+[tools."http:openunison-cli"]
+version = "1.0.0"
+url = "https://nexus.tremolo.io/repository/openunison-cli/openunison-cli-v{{ version }}-linux.zip"
+rename_exe = "kubectl-openunison-cli"
 ```
 
-### Cache Management [​](#cache-management)
+To rename several executables from one archive, use the table form. Each key is an exact file name or a glob, and each value is the new name:
 
-The HTTP backend cache follows mise's standard cache management:
+```
+[tools."http:mytool"]
+version = "1.0.0"
+url = "https://example.com/mytool-v{{ version }}-linux.zip"
+rename_exe = { "mytool-*" = "mytool", "myhelper-*" = "myhelper" }
+```
 
-- Cache entries can be cleared with `mise cache clear`
-- The cache directory respects the `MISE_CACHE_DIR` environment variable
-- **Autopruner**: mise automatically cleans up unused cache entries after 30 days of inactivity
-- Manual cleanup is available with `mise cache clear` if needed
+### `windows_script_interpreter` [​](#windows-script-interpreter)
+
+On Windows, for a raw download such as a script, writes `<file>.cmd` next to it. The launcher runs the script with this interpreter, so you can call the script by name. The value must be a plain executable name on `PATH`, such as `node` or `python`. It has no effect on other platforms, where the script needs its own shebang line, or on archives and compressed files.
+
+```
+[tools."http:my-script"]
+version = "1.0.0"
+url = "https://example.com/my-script-{{ version }}.js"
+bin = "my-script"
+windows_script_interpreter = "node" # Windows gets my-script.cmd
+```
+
+## Sharing extracted files [​](#shared-extraction)
+
+By default, each install holds its own copy of the extracted files, and `mise uninstall` and `mise prune` remove them with the version. Set `shared_extraction = true` to extract each distinct artifact once into `$MISE_DATA_DIR/http-tarballs/` (by default `~/.local/share/mise/http-tarballs/`) and link installs to it:
+
+```
+[tools."http:my-tool"]
+version = "1.0.0"
+url = "https://example.com/releases/my-tool-v1.0.0.tar.gz"
+shared_extraction = true
+```
+
+Sharing saves disk space and extraction time when several tools or versions use the same artifact; mise still downloads the artifact to identify its content. On Windows, a raw file (not an archive) with `bin_path` set is hard linked to the shared copy when both are on the same volume and the filesystem supports hard links. Otherwise it is copied, so the file is stored twice and sharing saves no space for it. Without `bin_path`, the whole install directory links to the shared store and still depends on it. Changes to shared files, including changes made by a `postinstall` hook, affect every install that uses them. `mise install --system`, `mise install --shared` and `mise install-into` destinations always get their own copy.
+
+The shared store is trusted as is
+
+mise does not re-check files already in `http-tarballs` against the lockfile checksum. Don't let untrusted jobs or users write to a shared or restored store. See [Restored caches and installed tools](https://mise.jdx.dev/dev-tools/mise-lock.html#restored-caches).
+
+`mise prune`, `mise cache prune` and `mise cache clear` leave `http-tarballs` alone, because installs may still link to it. To give an install its own copy, remove `shared_extraction` and run `mise install --force <tool>@<version>`. Changing the option alone does not change an installed version.
+
+To reclaim the space, give every such install its own copy or uninstall it, check that nothing links into the directory, then delete it:
+
+sh
+
+```
+find ~/.local/share/mise/installs -lname '*http-tarballs*' # should print nothing
+rm -rf ~/.local/share/mise/http-tarballs
+```
+
+On Windows, use PowerShell. Directory links show up as junctions or symlinks:
+
+powershell
+
+```
+Get-ChildItem -Recurse -Force "$env:LOCALAPPDATA\mise\installs" |
+  Where-Object { $_.LinkType -and ($_.Target -like '*http-tarballs*') } # should print nothing
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\mise\http-tarballs"
+```
+
+Hard-linked raw files don't show up in that check. They keep working after the directory is deleted, because each install file is a link to the same data.
+
+Use your [data directory](https://mise.jdx.dev/directories.html) if it is not the default.
+
+Implementation: [`src/backend/http.rs`](https://github.com/jdx/mise/blob/main/src/backend/http.rs).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/backends/http.md)
+
+Last updated:
+
+Pager
+
+[Previous pagego](https://mise.jdx.dev/dev-tools/backends/go.html)
+
+[Next pagenpm](https://mise.jdx.dev/dev-tools/backends/npm.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

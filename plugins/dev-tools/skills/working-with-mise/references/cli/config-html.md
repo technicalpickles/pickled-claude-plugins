@@ -1,43 +1,47 @@
----
-title: "mise config | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
-
 # `mise config` [​](#mise-config)
 
-- **Usage**: `mise config [FLAGS] <SUBCOMMAND>`
-- **Aliases**: `cfg`
-- **Source code**: [`src/cli/config/mod.rs`](https://github.com/jdx/mise/blob/main/src/cli/config/mod.rs)
+- **Usage:** `mise config [FLAGS] [SUBCOMMAND]`
+- **Aliases:** `cfg`, `toml`
+- **Effect:** read-only
+- **Source code:** [`src/cli/config/mod.rs`](https://github.com/jdx/mise/blob/main/src/cli/config/mod.rs)
 
 Manage config files
 
+With no subcommand, lists the config files mise loads, from lowest to highest precedence, like `mise config ls`; the flags below apply to that listing.
+
 ## Flags [​](#flags)
 
-### `-J --json` [​](#j-json)
+- **`--truncate`** — Truncate long terminal output to fit the available width
 
-Output in JSON format
+  **Default:** `true`
+- **`-J --json`** — Output in JSON format
+- **`--no-header`** — Do not print the table header
+- **`--tracked-configs`** — List every config file mise has loaded, in any project
 
-### `--no-header` [​](#no-header)
-
-Do not print table header
-
-### `--tracked-configs` [​](#tracked-configs)
-
-List all tracked config files
+  mise remembers the config files it loads so `mise prune` keeps the versions they use.
+- **`-h --help`** — Print help
 
 ## Subcommands [​](#subcommands)
 
-- [`mise config generate \[-o --output <OUTPUT>\] \[-t --tool-versions <TOOL_VERSIONS>\]`](https://mise.jdx.dev/cli/config/generate.html)
-- [`mise config get \[-f --file <FILE>\] \[KEY\]`](https://mise.jdx.dev/cli/config/get.html)
-- [`mise config ls \[FLAGS\]`](https://mise.jdx.dev/cli/config/ls.html)
-- [`mise config set \[-f --file <FILE>\] \[-t --type <TYPE>\] <KEY> <VALUE>`](https://mise.jdx.dev/cli/config/set.html)
+- [`mise config explain [FLAGS] [KEY]`](https://mise.jdx.dev/cli/config/explain.html)
+- [`mise config get [FLAGS] [KEY]`](https://mise.jdx.dev/cli/config/get.html)
+- [`mise config ls [FLAGS]`](https://mise.jdx.dev/cli/config/ls.html)
+- [`mise config set [FLAGS] <KEY> [VALUE]`](https://mise.jdx.dev/cli/config/set.html)
 
-Examples:
+## Related documentation [​](#related-documentation)
 
-```
-$ mise config ls
-Path                        Tools
-~/.config/mise/config.toml  pitchfork
-~/src/mise/mise.toml        actionlint, bun, cargo-binstall, cargo:cargo-edit, cargo:cargo-insta
-```
+- [Configuration](https://mise.jdx.dev/configuration.html).
+- [All commands](https://mise.jdx.dev/cli/).
+- [Global flags and argument syntax](https://mise.jdx.dev/cli/#global-flags).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/cli/config.md)
+
+Last updated:
+
+Pager
+
+[Previous pagemise completion](https://mise.jdx.dev/cli/completion.html)
+
+[Next pagemise config explain](https://mise.jdx.dev/cli/config/explain.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)
