@@ -10,7 +10,7 @@ allowed-tools:
   - Write(~/.claude/vaults/**/.routing-memory.md)
   - Edit(~/.claude/vaults/**/*.md)
   - Edit(~/.claude/vaults/**/.routing-memory.md)
-  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
+  - Bash(sb-run:*)
   - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/survey-inbox.py)
   - Bash(which:qmd)
   - Bash(qmd:query *)
@@ -34,8 +34,8 @@ See `../obsidian/references/pipeline.md` for stage definitions and status flow.
 ## Step 1: Load Configuration
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh config default
-${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh config vaults
+sb-run config default
+sb-run config vaults
 ```
 
 If no vault configured:

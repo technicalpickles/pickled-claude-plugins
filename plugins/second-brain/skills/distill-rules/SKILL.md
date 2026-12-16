@@ -8,7 +8,7 @@ allowed-tools:
   - Write(~/.claude/vaults/**/.routing-memory.md)
   - Edit(~/.claude/vaults/**/CLAUDE.md)
   - Edit(~/.claude/vaults/**/.routing-memory.md)
-  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
+  - Bash(sb-run:*)
 ---
 
 # Distill Rules

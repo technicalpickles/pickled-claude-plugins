@@ -60,10 +60,10 @@ SCRIPT_EOF
   [ -z "$output" ]
 }
 
-@test "checks sb-run.sh calls" {
+@test "checks sb-run calls" {
   write_fake_diagnose 1 "sb CLI is not available (npx exited 1)."
 
-  run bash -c "echo '{\"tool_input\": {\"command\": \"/p/scripts/sb-run.sh vault info\"}}' | CLAUDE_PLUGIN_ROOT='$FAKE_ROOT' python3 '$HOOK'"
+  run bash -c "echo '{\"tool_input\": {\"command\": \"sb-run vault info\"}}' | CLAUDE_PLUGIN_ROOT='$FAKE_ROOT' python3 '$HOOK'"
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"additionalContext"* ]]

@@ -4,7 +4,7 @@ PreToolUse:Bash hook, declared in the frontmatter of the sb-dependent
 second-brain skills/commands (not the plugin's own hooks/hooks.json - this
 only registers while one of those skills is active).
 
-Runs the sb CLI diagnostic in front of the actual sb-run.sh (or
+Runs the sb CLI diagnostic in front of the actual sb-run (or
 `npx @techpickles/sb`) Bash call it's about to allow, so a broken sb setup
 surfaces before the real call fails - without spending a model turn on a
 proactive check. Ignores every other Bash call outright, and stays silent
@@ -24,7 +24,7 @@ except json.JSONDecodeError:
 tool_input = payload.get("tool_input") or {}
 command = tool_input.get("command", "")
 
-if "sb-run.sh" not in command and "@techpickles/sb" not in command:
+if "sb-run" not in command and "@techpickles/sb" not in command:
     sys.exit(0)  # not an sb call - nothing to check
 
 plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT", "")

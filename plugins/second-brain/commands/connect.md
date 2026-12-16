@@ -19,7 +19,7 @@ allowed-tools:
   - Bash(date:*)
   - Bash(find:*)
   - Bash(stat:*)
-  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
+  - Bash(sb-run:*)
 ---
 
 # Connect Notes
@@ -120,7 +120,7 @@ Scan the vault for notes that might benefit from connections:
 
 **Priority 1: Recent inbox notes without connections**
 ```bash
-${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh inbox list --detail
+sb-run inbox list --detail
 ```
 Keep the ones captured in the last 30 days.
 

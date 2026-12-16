@@ -7,7 +7,7 @@ allowed-tools:
   - Read(~/.claude/vaults/**/.routing-memory.md)
   - Write(~/.claude/vaults/**/.routing-memory.md)
   - Edit(~/.claude/vaults/**/.routing-memory.md)
-  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
+  - Bash(sb-run:*)
 ---
 
 # Route Stage
@@ -54,7 +54,7 @@ See "Status Values" in `../obsidian/references/pipeline.md`.
 
 5. If auto-routing, move the file:
    ```bash
-   ${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh note move --from "{note-path}" --to "{destination}/"
+   sb-run note move --from "{note-path}" --to "{destination}/"
    ```
    Update frontmatter: `status: routed`
 

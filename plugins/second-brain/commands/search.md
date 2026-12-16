@@ -3,7 +3,7 @@ description: Search your second brain using semantic search
 argument-hint: <query>
 allowed-tools:
   - Read(~/.claude/vaults/**/*.md)
-  - Bash(${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh:*)
+  - Bash(sb-run:*)
   - Bash(which:qmd)
   - Bash(qmd:query *)
   - Bash(qmd:collection list)
@@ -45,7 +45,7 @@ Then configure a collection:
 Get the qmd collection name via sb:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/scripts/sb-run.sh config qmd-collection
+sb-run config qmd-collection
 ```
 
 This returns the configured collection name (defaults to `second-brain` if not set).
