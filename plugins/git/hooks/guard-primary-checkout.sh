@@ -161,9 +161,16 @@ judge_segment() {
 # Single pass over the command: build words, end a segment at an unquoted separator.
 parse() {
   local s=$1 len=${#1} i=0 c nx word="" have=0 q=""
+  # Indexing costs time in proportion to the string, so read from a short window that
+  # slides along the command. It keeps one character before i and one after.
+  local off=0 win=${1:0:1002}
   while [ "$i" -lt "$len" ]; do
-    c=${s:$i:1}
-    nx=${s:$((i + 1)):1}
+    if [ $((i - off)) -ge 1000 ]; then
+      off=$((i - 1))
+      win=${s:$off:1002}
+    fi
+    c=${win:$((i - off)):1}
+    nx=${win:$((i - off + 1)):1}
     if [ "$q" = "'" ]; then
       [ "$c" = "'" ] && q="" || word="$word$c"
     elif [ "$q" = '"' ]; then
@@ -204,7 +211,7 @@ parse() {
         $'\n' | ';' | '|' | '&')
           local sep=1
           if [ "$c" = '&' ]; then
-            local pv=${s:$((i - 1)):1}
+            local pv=""; [ "$i" -gt "$off" ] && pv=${win:$((i - off - 1)):1}
             { [ "$pv" = '>' ] || [ "$pv" = '<' ] || [ "$nx" = '>' ]; } && sep=0
           fi
           if [ "$sep" = 1 ]; then

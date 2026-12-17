@@ -223,6 +223,16 @@ git reset --hard\""
   assert_silent
 }
 
+@test "a separator is still seen wherever it falls in a long command" {
+  for n in 985 990 995 998 999 1000 1001 1002 1003 1005 1010 2000; do
+    pad=$(printf '%*s' "$n" '' | tr ' ' x)
+    run_hook "echo $pad 2>&1 && git commit -m x"
+    assert_denied
+    run_hook "echo '$pad && git commit -m x'"
+    assert_silent
+  done
+}
+
 @test "a bare git init scratch repo is a primary checkout too" {
   git init -q -b main "$TMP/scratch"
   run_hook "git commit -m x" "$TMP/scratch"
