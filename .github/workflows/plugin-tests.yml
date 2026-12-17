@@ -9,6 +9,7 @@ on:
     paths:
       - 'plugins/actually-lsp/**'
       - 'plugins/discord/**'
+      - 'plugins/git/**'
       - 'plugins/hk/**'
       - 'plugins/stay-principled/**'
       - 'plugins/tool-routing/**'
@@ -49,6 +50,21 @@ jobs:
     defaults:
       run:
         working-directory: plugins/hk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats
+
+      - name: Run bats
+        run: bats hooks/tests/
+
+  bats-git:
+    name: bats (git)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/git
     steps:
       - uses: actions/checkout@v4
 
