@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# PreToolUse on Bash: deny git commands that move HEAD or rewrite the tree when they
+# would run in a primary checkout (not a linked worktree), and point at a worktree.
+# A rule that says "use a worktree" is easy to forget; checking repo state at call
+# time is not. Fails open: any parse or git failure exits 0 with no output.
+#
+# Parsing is a quote-aware split on && || ; | & and newlines, one pass, bash 3.2.
+# It does not look inside subshells, `bash -c`, `$(...)` or backticks (see README).
+
+[ "$PICKLED_GIT_PRIMARY_GUARD" = off ] && exit 0
+command -v jq >/dev/null 2>&1 || exit 0
+
+payload=$(cat)
+command=$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
+case "$command" in *git*) ;; *) exit 0 ;; esac
+cwd=$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)
+cwd=${cwd:-${CLAUDE_PROJECT_DIR:-$PWD}}
+
+# Drop heredoc bodies and terminators: their text is data, and an apostrophe or quote
+# inside one would throw the quote tracking off. A false match (`echo "<<EOF"`) drops
+# the lines after it, which fails open.
+strip_heredocs() {
+  local line delim="" dash="" re='<<(-?)[[:space:]]*[\"'"'"']?([A-Za-z_][A-Za-z0-9_]*)[\"'"'"']?'
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ -n "$delim" ]; then
+      [ "$dash" = "-" ] && line=${line#"${line%%[!	]*}"}
+      [ "$line" = "$delim" ] && delim=""
+      continue
+    fi
+    printf '%s\n' "$line"
+    case "$line" in *"<<<"*) continue ;; esac
+    if [[ $line =~ $re ]]; then
+      dash=${BASH_REMATCH[1]}
+      delim=${BASH_REMATCH[2]}
+    fi
+  done
+}
+command=$(printf '%s' "$command" | strip_heredocs)
+
+abs_dir() { # abs_dir <path> <base>: resolved physical dir, or fail
+  local p=$1
+  case "$p" in "~") p=$HOME ;; "~/"*) p=$HOME/${p#"~/"} ;; esac
+  case "$p" in /*) ;; *) p=$2/$p ;; esac
+  (cd "$p" 2>/dev/null && pwd -P)
+}
+
+deny() { # deny <dir> <subcommand label>
+  local default
+  default=$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
+  default=${default#origin/}
+  jq -n --arg dir "$1" --arg sub "$2" --arg def "${default:-main}" '{
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: ("`git " + $sub + "` would run in a primary checkout (" + $dir + "), where it moves HEAD or rewrites the working tree under any other session that shares it. Make a worktree first: `wt switch --create <branch>`, or without worktrunk `git worktree add -b <branch> <path> origin/" + $def + "`, then run the command there. See the git-worktrees skill. If working in this checkout is intended, ask the user rather than working around this guard.")
+    }
+  }'
+  exit 0
+}
+
+is_primary() { # is_primary <dir>
+  local d=$1 gitdir common
+  [ "$(git -C "$d" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] || return 1
+  [ -z "$(git -C "$d" rev-parse --show-superproject-working-tree 2>/dev/null)" ] || return 1
+  gitdir=$(git -C "$d" rev-parse --absolute-git-dir 2>/dev/null) || return 1
+  common=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  [ -n "$gitdir" ] && [ -n "$common" ] || return 1
+  gitdir=$(cd "$gitdir" 2>/dev/null && pwd -P) || return 1
+  common=$(cd "$common" 2>/dev/null && pwd -P) || return 1
+  [ "$gitdir" = "$common" ]
+}
+
+# `git pull --ff-only` on a clean default branch is how deploys update; allow it.
+pull_allowed() { # pull_allowed <dir> <args after pull...>
+  local d=$1 ff="" pos="" a branch default
+  shift
+  for a in "$@"; do
+    case "$a" in
+      --ff-only) ff=1 ;;
+      -*) ;;
+      *) pos="$pos $a" ;;
+    esac
+  done
+  [ -n "$ff" ] || return 1
+  branch=$(git -C "$d" symbolic-ref --short HEAD 2>/dev/null) || return 1
+  default=$(git -C "$d" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || return 1
+  default=${default#origin/}
+  [ -n "$branch" ] && [ "$branch" = "$default" ] || return 1
+  case "$pos" in "" | " origin" | " origin $default") ;; *) return 1 ;; esac
+  [ -z "$(git -C "$d" status --porcelain 2>/dev/null)" ]
+}
+
+CUR=$cwd # directory the shell would be in, as `cd` segments change it
+WORDS=() # words of the segment being read
+
+judge_segment() {
+  local n=${#WORDS[@]} i=0 w
+  [ "$n" -gt 0 ] || return 0
+  # leading VAR=value assignments
+  while [ "$i" -lt "$n" ]; do
+    case "${WORDS[$i]}" in [A-Za-z_]*=*) i=$((i + 1)) ;; *) break ;; esac
+  done
+  [ "$i" -lt "$n" ] || return 0
+  w=${WORDS[$i]}
+  if [ "$w" = cd ]; then
+    i=$((i + 1))
+    [ "${WORDS[$i]}" = -- ] && i=$((i + 1))
+    local target=${WORDS[$i]}
+    if [ -n "$target" ] && [ "$target" != - ]; then
+      CUR=$(abs_dir "$target" "$CUR") || CUR=""
+    fi
+    return 0
+  fi
+  [ "$w" = git ] || return 0
+  [ -n "$CUR" ] || return 0 # an unresolvable cd: can't say where git runs
+
+  local dir=$CUR sub="" arg
+  i=$((i + 1))
+  while [ "$i" -lt "$n" ]; do
+    arg=${WORDS[$i]}
+    case "$arg" in
+      -C)
+        i=$((i + 1))
+        dir=$(abs_dir "${WORDS[$i]}" "$dir") || return 0
+        ;;
+      -c | --git-dir | --work-tree | --namespace | --exec-path) i=$((i + 1)) ;;
+      -*) ;;
+      *)
+        sub=$arg
+        break
+        ;;
+    esac
+    i=$((i + 1))
+  done
+  [ -n "$sub" ] || return 0
+  i=$((i + 1))
+  local rest=("${WORDS[@]:$i}")
+
+  local label=$sub
+  case "$sub" in
+    commit | pull | merge | rebase | reset | checkout | switch | cherry-pick | revert | am) ;;
+    stash)
+      for arg in "${rest[@]}"; do
+        case "$arg" in
+          -*) ;;
+          pop | apply) label="stash $arg" ;;
+        esac
+        break
+      done
+      [ "$label" != stash ] || return 0
+      ;;
+    *) return 0 ;;
+  esac
+
+  is_primary "$dir" || return 0
+  if [ "$sub" = pull ] && pull_allowed "$dir" "${rest[@]}"; then return 0; fi
+  deny "$dir" "$label"
+}
+
+# Single pass over the command: build words, end a segment at an unquoted separator.
+parse() {
+  local s=$1 len=${#1} i=0 c nx word="" have=0 q=""
+  while [ "$i" -lt "$len" ]; do
+    c=${s:$i:1}
+    nx=${s:$((i + 1)):1}
+    if [ "$q" = "'" ]; then
+      [ "$c" = "'" ] && q="" || word="$word$c"
+    elif [ "$q" = '"' ]; then
+      if [ "$c" = '"' ]; then
+        q=""
+      elif [ "$c" = '\' ] && [ -n "$nx" ]; then
+        case "$nx" in
+          '"' | '\' | '$' | '`') word="$word$nx" ;;
+          *) word="$word$c$nx" ;;
+        esac
+        i=$((i + 1))
+      else
+        word="$word$c"
+      fi
+    else
+      case "$c" in
+        "'") q="'" have=1 ;;
+        '"') q='"' have=1 ;;
+        '\')
+          if [ "$nx" = $'\n' ]; then
+            i=$((i + 1))
+          elif [ -n "$nx" ]; then
+            word="$word$nx" have=1
+            i=$((i + 1))
+          fi
+          ;;
+        '#')
+          if [ "$have" = 0 ] && [ -z "$word" ]; then
+            while [ "$i" -lt "$len" ] && [ "${s:$i:1}" != $'\n' ]; do i=$((i + 1)); done
+            i=$((i - 1))
+          else
+            word="$word$c" have=1
+          fi
+          ;;
+        ' ' | $'\t')
+          if [ "$have" = 1 ]; then WORDS+=("$word"); word="" have=0; fi
+          ;;
+        $'\n' | ';' | '|' | '&')
+          local sep=1
+          if [ "$c" = '&' ]; then
+            local pv=${s:$((i - 1)):1}
+            { [ "$pv" = '>' ] || [ "$pv" = '<' ] || [ "$nx" = '>' ]; } && sep=0
+          fi
+          if [ "$sep" = 1 ]; then
+            if [ "$have" = 1 ]; then WORDS+=("$word"); word="" have=0; fi
+            judge_segment
+            WORDS=()
+            # `&&` and `||`: skip the doubled character
+            if { [ "$c" = '&' ] || [ "$c" = '|' ]; } && [ "$nx" = "$c" ]; then i=$((i + 1)); fi
+          else
+            word="$word$c" have=1
+          fi
+          ;;
+        *) word="$word$c" have=1 ;;
+      esac
+    fi
+    i=$((i + 1))
+  done
+  if [ "$have" = 1 ]; then WORDS+=("$word"); fi
+  judge_segment
+}
+
+parse "$command"
+exit 0
