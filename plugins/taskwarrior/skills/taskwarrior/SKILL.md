@@ -28,7 +28,7 @@ task dense  # bare = all pending, urgency-sorted
 **Custom shape, when you need different columns or truncation:**
 
 ```bash
-task <filter> export | jq -r '.[] | "\(.uuid[0:8]) [\(.project // "-")] \(.tags // [] | join(",")) \(.due // "-")  \(.description[0:80])"'
+task status:pending <filter> export | jq -r '.[] | "\(.uuid[0:8]) [\(.project // "-")] \(.tags // [] | join(",")) \(.due // "-")  \(.description[0:80])"'
 ```
 
 This produces ~120 chars/task. The `dense` report produces ~150 chars/task with column alignment. The jq form is for when you need a specific shape (e.g., longer description, different fields).
@@ -77,17 +77,17 @@ Short (8-char) UUIDs work fine: `task c9dca83f 53c8850a b940d369 export` is equi
 
 ## Full-text search
 
-`task list | grep` is unreliable because descriptions wrap across lines. Use export + jq:
+`task list | grep` is unreliable because descriptions wrap across lines. Use export + jq. Plain `task export` returns every status, so these recipes default to `status:pending`. Drop it to include completed and deleted tasks.
 
 ```bash
 # Search descriptions (null-safe)
-task export | jq -r '.[] | select((.description // "") | test("PATTERN"; "i")) | "\(.uuid[0:8])  \(.description[0:120])"'
+task status:pending export | jq -r '.[] | select((.description // "") | test("PATTERN"; "i")) | "\(.uuid[0:8])  \(.description[0:120])"'
 
 # Search annotations
-task export | jq -r '.[] | select(.annotations[]?.description | test("PATTERN"; "i")) | "\(.uuid[0:8])  \(.description[0:120])"'
+task status:pending export | jq -r '.[] | select(.annotations[]?.description | test("PATTERN"; "i")) | "\(.uuid[0:8])  \(.description[0:120])"'
 
 # Search both
-task export | jq -r '.[] | select((.description // "") + " " + ((.annotations // []) | map(.description) | join(" ")) | test("PATTERN"; "i")) | "\(.uuid[0:8])  \(.description[0:120])"'
+task status:pending export | jq -r '.[] | select((.description // "") + " " + ((.annotations // []) | map(.description) | join(" ")) | test("PATTERN"; "i")) | "\(.uuid[0:8])  \(.description[0:120])"'
 ```
 
 The `"i"` flag makes the test case-insensitive. Drop it for case-sensitive matches.
@@ -148,7 +148,7 @@ Soft target. Existing bloated descriptions decay naturally as tasks are complete
 | "What does task `<uuid>` look like?" | `task <uuid> info` (full metadata is fine for one task) |
 | "What's the description of `<uuid>`?" | `task _get <uuid>.description` |
 | "What about these 5 tasks?" | `task A B C D E export \| jq -r '...'` (space-separated UUIDs) |
-| "Find tasks mentioning 'oauth'" | `task export \| jq -r '.[] \| select(.description \| test("oauth"; "i")) \| ...'` |
+| "Find tasks mentioning 'oauth'" | `task status:pending export \| jq -r '.[] \| select(.description \| test("oauth"; "i")) \| ...'` |
 | "Add a task" | `task add project:X +tag "short title ≤100c"` then optionally `task <uuid> annotate "context"` |
 | "Mark done" | `task <uuid> done` |
 | "Citing a task in a handoff/commit/memory/PR" | Use the UUID (short form OK), never the numeric ID — see [Durable references](#durable-references-uuid-not-numeric-id) |
