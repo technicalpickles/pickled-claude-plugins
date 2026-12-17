@@ -7,10 +7,11 @@
 # Parsing is a quote-aware split on && || ; | & and newlines, one pass, bash 3.2.
 # It does not look inside subshells, `bash -c`, `$(...)` or backticks (see README).
 
+# Read stdin before any exit, or the program writing the payload gets a broken pipe.
+payload=$(cat)
 [ "$PICKLED_GIT_PRIMARY_GUARD" = off ] && exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 
-payload=$(cat)
 command=$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
 case "$command" in *git*) ;; *) exit 0 ;; esac
 cwd=$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)

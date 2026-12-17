@@ -217,6 +217,12 @@ git reset --hard\""
   assert_silent
 }
 
+@test "opt-out still reads its input, so the writer never hits a broken pipe" {
+  run env PICKLED_GIT_PRIMARY_GUARD=off /bin/bash -c \
+    '{ sleep 0.2; echo "{}"; } 2>/dev/null | /bin/bash "$1"; exit "${PIPESTATUS[0]}"' _ "$HOOK"
+  assert_silent
+}
+
 @test "a bare git init scratch repo is a primary checkout too" {
   git init -q -b main "$TMP/scratch"
   run_hook "git commit -m x" "$TMP/scratch"
