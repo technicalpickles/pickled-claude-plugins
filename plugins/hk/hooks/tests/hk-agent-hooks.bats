@@ -42,6 +42,10 @@ payload() { # payload <cwd> [session_id]
     '{session_id: $sid, cwd: $cwd, tool_name: "Bash", stop_hook_active: false}'
 }
 
+payload_with_tasks() { # payload_with_tasks <background_tasks JSON>
+  payload "$PROJECT" | jq -c --argjson tasks "$1" '. + {background_tasks: $tasks}'
+}
+
 @test "PostToolUse injects hk instructions as additionalContext" {
   run bash "$START" <<< "$(payload "$PROJECT")"
 
@@ -125,6 +129,27 @@ payload() { # payload <cwd> [session_id]
 
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.decision == "block"'
+}
+
+@test "Stop waits while a background subagent runs, so its half-done setup can't block" {
+  HK_STUB_STOP_OUT='{"decision":"block","reason":"Cannot find module `sqlalchemy` [missing-import]"}' \
+    run bash "$STOP" <<< "$(payload_with_tasks '[{"id":"a1","type":"subagent","status":"running"}]')"
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "Stop still blocks on findings when no subagent is running" {
+  for tasks in '[]' \
+    '[{"id":"a1","type":"subagent","status":"completed"}]' \
+    '[{"id":"b1","type":"shell","status":"running","command":"npm run dev"}]'; do
+    HK_STUB_STOP_OUT='{"decision":"block","reason":"hk check exited with status 1."}' \
+      run bash "$STOP" <<< "$(payload_with_tasks "$tasks")"
+
+    [ "$status" -eq 0 ]
+    echo "$output" | jq -e '.decision == "block"' || { echo "expected a block with $tasks"; return 1; }
+  done
 }
 
 @test "Stop is silent without an hk config" {
