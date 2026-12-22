@@ -24,6 +24,8 @@ Exit 0 means a state was reported, including `failed`. Exit 2 means it couldn't 
 
 A push and a `pull_request` pipeline can share a commit. The snapshot reports the newest and lists the rest as `Also for this commit:`. Check any of those that matter to the question.
 
+Each step line ends with its duration (`so far` while running, `-` when it can't be known), so look there for slow or hung steps.
+
 ## Read the State line first
 
 The first line is always `State: <state>`. Report that state, not a guess from the forge status.
