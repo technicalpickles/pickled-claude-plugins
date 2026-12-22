@@ -19,7 +19,7 @@ allowed-tools:
   - Bash(date:*)
   - Bash(find:*)
   - Bash(stat:*)
-  - Bash(npx @techpickles/sb:*)
+  - Bash(sb-run:*)
 ---
 
 # Connect Notes
@@ -119,8 +119,11 @@ Done. Skip to Step 10.
 Scan the vault for notes that might benefit from connections:
 
 **Priority 1: Recent inbox notes without connections**
+
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
-npx @techpickles/sb inbox list --detail
+sb-run inbox list --detail
 ```
 Keep the ones captured in the last 30 days.
 

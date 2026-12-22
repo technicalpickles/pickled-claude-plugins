@@ -7,7 +7,7 @@ allowed-tools:
   - Read(~/.claude/vaults/**/.routing-memory.md)
   - Write(~/.claude/vaults/**/.routing-memory.md)
   - Edit(~/.claude/vaults/**/.routing-memory.md)
-  - Bash(npx @techpickles/sb:*)
+  - Bash(sb-run:*)
 ---
 
 # Route Stage
@@ -54,7 +54,9 @@ See "Status Values" in `../obsidian/references/pipeline.md`.
 
 5. If auto-routing, move the file:
    ```bash
-   npx @techpickles/sb note move --from "{note-path}" --to "{destination}/"
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
+   sb-run note move --from "{note-path}" --to "{destination}/"
    ```
    Update frontmatter: `status: routed`
 

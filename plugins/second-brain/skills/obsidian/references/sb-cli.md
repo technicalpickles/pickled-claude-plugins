@@ -5,21 +5,28 @@ The second-brain plugin uses `sb` for vault data operations (note creation, movi
 ## Invocation
 
 ```bash
-npx @techpickles/sb <command> [options]
+sb-run <command> [options]
 ```
 
 All sb commands output JSON for structured parsing.
 
+`sb-run` (on PATH while the plugin is enabled) runs the `sb` binary when one is on
+PATH (install: `mise use -g npm:@techpickles/sb` or `npm i -g @techpickles/sb`), else
+`npx @techpickles/sb`. Always call it by that bare name, never through a variable or a
+full path, so the `Bash(sb-run:*)` allow rule matches. Don't check for `sb` yourself or
+call `sb` or `npx` directly.
+
+The plugin needs `sb` at or above the version in `SB_MIN_VERSION` (plugin root). `scripts/diagnose-sb.sh`, run by the hook, flags an older one. Raise the file in the same PR that starts using a newer `sb` command, flag or fix.
+
 ## Don't Preflight-Check Availability
 
 Don't run `sb --version` (or similar) before the "real" sb call in a flow just to
-confirm sb is there. Call the command you actually need; sb is reliably available via
-npx. Spending a turn on a speculative availability check on every flow, on the
+confirm sb is there. Call the command you actually need; sb-run resolves it. Spending a turn on a speculative availability check on every flow, on the
 overwhelming-common happy path, is wasted work.
 
 The sb-dependent skills/commands in this plugin declare a `PreToolUse:Bash`
 hook in their own frontmatter (`hooks/check-sb-before-call.py`) that runs
-automatically in front of the first `npx @techpickles/sb` call and stays
+automatically in front of the first `sb-run` call and stays
 silent when sb is healthy - no model turn spent either way. It only speaks up
 (via `additionalContext`, still allowing the call through) when
 `scripts/diagnose-sb.sh` actually finds a problem. New sb-dependent
@@ -41,37 +48,37 @@ output to the user rather than re-implementing the same checks inline.
 ## Commands
 
 ### Configuration
-- `npx @techpickles/sb config vaults` - list configured vaults as JSON
-- `npx @techpickles/sb config default` - get default vault name
-- `npx @techpickles/sb config qmd-collection` - qmd collection name for semantic search
+- `sb-run config vaults` - list configured vaults as JSON
+- `sb-run config default` - get default vault name
+- `sb-run config qmd-collection` - qmd collection name for semantic search
 
 ### Vault
-- `npx @techpickles/sb vault info` - vault metadata
-- `npx @techpickles/sb vault obsidian` - parse .obsidian config as JSON
-- `npx @techpickles/sb vault structure` - discover routable destinations (PARA and/or Johnny Decimal) as JSON, each tagged with a `type`
+- `sb-run vault info` - vault metadata
+- `sb-run vault obsidian` - parse .obsidian config as JSON
+- `sb-run vault structure` - discover routable destinations (PARA and/or Johnny Decimal) as JSON, each tagged with a `type`
 
 ### Notes
-- `npx @techpickles/sb note create --source auto --title "..."` - create note scaffold in inbox (frontmatter + heading, returns path as JSON)
-- `npx @techpickles/sb note create --source auto --title "..." --content "..."` - create note with body (use for short content only)
-- `npx @techpickles/sb note create --source auto --title "..." --dry-run` - preview without writing
-- `npx @techpickles/sb note read --note "path/to/note.md"` - parse note as structured JSON
-- `npx @techpickles/sb note context --note "path/to/note.md"` - routing context (keywords, category, related notes)
-- `npx @techpickles/sb note move --from "inbox/note.md" --to "Areas/topic/"` - move note to destination
+- `sb-run note create --source auto --title "..."` - create note scaffold in inbox (frontmatter + heading, returns path as JSON)
+- `sb-run note create --source auto --title "..." --content "..."` - create note with body (use for short content only)
+- `sb-run note create --source auto --title "..." --dry-run` - preview without writing
+- `sb-run note read --note "path/to/note.md"` - parse note as structured JSON
+- `sb-run note context --note "path/to/note.md"` - routing context (keywords, category, related notes)
+- `sb-run note move --from "inbox/note.md" --to "Areas/topic/"` - move note to destination
 
 ### Daily Notes
-- `npx @techpickles/sb daily path` - today's daily note path
-- `npx @techpickles/sb daily append --section "Links" --content "- [[note]]"` - append to daily note section
+- `sb-run daily path` - today's daily note path
+- `sb-run daily append --section "Links" --content "- [[note]]"` - append to daily note section
 
 ### Inbox
-- `npx @techpickles/sb inbox list` - list inbox notes (lightweight: filename, timestamp, title)
-- `npx @techpickles/sb inbox list --detail` - with parsed frontmatter
+- `sb-run inbox list` - list inbox notes (lightweight: filename, timestamp, title)
+- `sb-run inbox list --detail` - with parsed frontmatter
 
 ### Setup
-- `npx @techpickles/sb init --name "..." --path "..."` - initialize vault configuration
-- `npx @techpickles/sb init --name "..." --path "..." --scaffold` - also create vault CLAUDE.md
-- `npx @techpickles/sb permissions` - generate Claude Code permission entries for vault
-- `npx @techpickles/sb permissions --vault "name"` - for a specific vault
+- `sb-run init --name "..." --path "..."` - initialize vault configuration
+- `sb-run init --name "..." --path "..." --scaffold` - also create vault CLAUDE.md
+- `sb-run permissions` - generate Claude Code permission entries for vault
+- `sb-run permissions --vault "name"` - for a specific vault
 
 ### Context
-- `npx @techpickles/sb provenance` - git context (repo, branch, commit) as JSON
-- `npx @techpickles/sb describe <command>` - runtime schema introspection
+- `sb-run provenance` - git context (repo, branch, commit) as JSON
+- `sb-run describe <command>` - runtime schema introspection
