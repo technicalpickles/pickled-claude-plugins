@@ -19,7 +19,7 @@
     {
       "name": "git",
       "source": "./plugins/git",
-      "version": "3.7.1"
+      "version": "3.9.0"
     },
     {
       "name": "ci-cd-tools",
@@ -118,7 +118,7 @@
     {
       "name": "wait-for-it",
       "source": "./plugins/wait-for-it",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "description": "Turn \"tell me when X happens\" into a zero-token shell watch instead of a prompt loop"
     },
     {
@@ -153,7 +153,7 @@
     {
       "name": "picklestack",
       "source": "./plugins/picklestack",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "description": "Extra principle skills for pstack's poteto-mode, plus a UserPromptSubmit hook that injects an index of them. Additive to pstack; requires pstack"
     },
     {
