@@ -20,15 +20,21 @@ notifications.
 
 ## GitHub PR checks: one command
 
-For "merge on green", or any turn that would end with checks still running:
+For "merge on green", after opening or pushing to a PR, or any turn that would
+end with checks still running:
 
     <skill-dir>/ci-wait.sh <owner>/<repo> <pr-number>
 
 Run it with `Bash` and `run_in_background: true`, then end the turn and say
 it's armed. It costs nothing while it waits and wakes the session once, with
-`VERDICT green|red|merged|closed|none <head-sha>`. Exit 0 is green or merged,
-1 is red or closed, 3 means it gave up after an hour (arm it again if the
-run is still going). On green, merge only if the user asked for a merge, and
+`VERDICT green|red|merged|closed|no-checks|none`, plus the head SHA for green
+and red. Exit 0 is green or merged, 1 is red or closed, 3 means it gave up
+after an hour (arm it again if the run is still going), 4 means no check
+registered in five minutes, so there's probably no CI on this PR.
+
+Pending CI isn't a result, so don't report "not ready, CI is running". Say the
+PR is up and being watched. When the verdict lands, read the PR's reviews and
+comments, fix what's red, and report both together. On green, merge only if the user asked for a merge, and
 pass `--match-head-commit <head-sha>`.
 
 Don't ask the user to ping you instead. The Claude desktop app's Auto-fix

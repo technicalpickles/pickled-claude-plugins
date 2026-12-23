@@ -88,6 +88,20 @@ fast() { "$WAIT" o/r 1 --interval 0 --max-interval 0 --confirm-secs 0 "$@"; }
   [[ "$output" == *"VERDICT none, gave up"* ]]
 }
 
+@test "a PR where no check ever registers exits 4 without waiting out the deadline" {
+  states none
+  run fast --no-checks-secs 1 --max-secs 60
+  [ "$status" -eq 4 ]
+  [[ "$output" == *"VERDICT no-checks"* ]]
+}
+
+@test "a check that registers late is waited for to its verdict" {
+  states none none pending pass
+  run fast --no-checks-secs 60
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"VERDICT green abcdef012345"* ]]
+}
+
 @test "a merged PR ends the watch" {
   states pending merged
   run fast

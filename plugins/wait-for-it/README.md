@@ -15,10 +15,11 @@ Claude to the second shape and gives it the pieces to do that well.
   `--once`) and ongoing (`Monitor`) watches, writes the probe contract
   (probe / condition / emit), and covers MCP-only sources via `mcporter`.
 - **`ci-wait.sh`**: blocks until a PR's checks reach a verdict, then exits.
-  One background `Bash` call covers "merge on green".
+  One background `Bash` call covers "merge on green". It stops after five
+  minutes if no check ever registers.
 - **`Stop` hook** (`hooks/ci-handback-stop.sh`): blocks a turn that ends by
-  asking the user to watch CI ("ping me when it's green") while no watch is
-  running, and names the command above. It matches wording, so a new phrasing
+  asking the user to watch CI ("ping me when it's green") or by reporting "not
+  ready, CI is still running" while no watch is running, and names the command above. It matches wording, so a new phrasing
   can get past it. It blocks once, never twice in a row. Requires `jq`.
 - **`watch-loop.sh`**: the polling loop. Emits an `armed, baseline=` line,
   one `changed:` line per change, and one `probe FAILED` line per failure, so

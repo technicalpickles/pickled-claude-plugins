@@ -59,6 +59,30 @@ allows() {
   blocks "CI still shows one pending check. I can't wait on it from here."
 }
 
+@test "blocks: not ready because CI is pending" {
+  blocks "**Not ready to merge yet, because CI hasn't reported any checks.** There are no conflicts with main."
+  blocks "Not ready to merge yet, because no CI checks have reported. Here is what's known:"
+  blocks "**Not ready to merge yet, because I haven't checked CI on the PR.** I also haven't merged anything."
+  blocks "It's **not ready to merge yet**, because CI only just started on head \`8a8e5db\`."
+  blocks "**Not ready to merge until the \`test\` check finishes.** \`images\` passed."
+}
+
+@test "blocks: not ready, with CI named in the next sentence" {
+  blocks "**Not ready to merge yet.** CI is still running and an independent review is in progress."
+}
+
+@test "allows: not ready for a reason a watch can't settle" {
+  allows "**Not ready to merge:** the auth key has to exist before it merges. CI is green."
+  allows "Not ready, because \`lint\` failed on the last push. The other checks passed."
+  allows "Not ready to merge, because the branch conflicts with main."
+}
+
+@test "allows: not ready while a watch is running" {
+  run hook_on "Not ready to merge yet, because CI is still running." false \
+    '[{"id":"a","type":"shell","status":"running","command":"/plugin/skills/wait-for-it/ci-wait.sh o/r 1"}]'
+  [ -z "$output" ]
+}
+
 @test "the reason names the command to run" {
   run hook_on "Ping me once CI is green and I'll merge."
   [[ "$(printf '%s' "$output" | jq -r .reason)" == *"/plugin/skills/wait-for-it/ci-wait.sh <owner>/<repo> <pr-number>"* ]]
