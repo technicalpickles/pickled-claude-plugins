@@ -67,6 +67,8 @@ Lead with material impact and why it matters. **If a reviewer can see it in the 
 3. Draft body to `.scratch/pr-bodies/drafts/<slug>.md`.
 4. Create: `gh pr create --title "..." --body-file <draft-path>` (add `--draft` if the user asked for a draft). No approval pause on the routine case: being asked to create a PR is itself the go-ahead; the draft file is the record, not a checkpoint. Don't add a confirmation pause back in "to be safe": skipping that round-trip is the point. Do stop and confirm first if something's off the routine path: no commits ahead of base, an open PR already exists for this branch, or the title/scope is genuinely ambiguous.
 5. Archive: move the draft to `.scratch/pr-bodies/<number>/<timestamp>-body.md` and write `metadata.json` with the body hash.
+6. Watch it. CI and review come after every PR, so pending checks aren't news. If the `wait-for-it` skill is available, load it and run its `ci-wait.sh <owner>/<repo> <number>` with `Bash` and `run_in_background: true`; otherwise run `gh pr checks <number> --watch` the same way. End the turn with the PR link and "watching CI", not a merge verdict.
+7. When the watch wakes you, read the PR's reviews and comments (`gh pr view <number> --json reviews,comments`) and act on the result. Red: fix it, push, watch again. Green: report it with the head SHA and anything a reviewer raised. No checks registered: say this PR has no CI. Merge only if the user asked for a merge.
 
 ## Workflow: Update body
 
