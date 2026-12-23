@@ -189,7 +189,7 @@ run_hook() {
   done
 }
 
-@test "the reason asks for a one-line reply when there is nothing to close" {
+@test "the reason asks for a one-line reply when there is nothing left to do" {
   run_hook "$(payload "I did not run the suite.")"
-  echo "$output" | jq -e '.reason | contains("🥒 Nothing to close:")'
+  echo "$output" | jq -e '.reason | contains("🥒 I double-checked, and there'"'"'s nothing more I can do right now.")'
 }

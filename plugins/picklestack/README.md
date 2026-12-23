@@ -30,7 +30,7 @@ It prints nothing and exits 0 when no index is found, when `jq` is missing, or o
 `hooks/block-unresolved-caveats.sh` runs on `Stop`. When the final reply lists an unchecked item ("open problems", "did not run", "untested") or asks permission for follow-up work ("want me to ..."), it blocks once and tells the model to run or fix each reversible item first. An item stays only when something blocks it or it needs the user's decision.
 
 - Blocks once per turn: it passes through when `stop_hook_active` is set, so it cannot loop.
-- When nothing can be closed, the model answers with one line (`🥒 Nothing to close: <reason>`) instead of repeating its reply.
+- When there is nothing left to run or fix, the model answers with one line instead of repeating its reply: `🥒 I double-checked, and there's nothing more I can do right now. Waiting on you to pick a name.` The second sentence appears only when something is waiting. The line has to make sense to someone who doesn't know the hook ran.
 - Tables, blockquotes and fenced code blocks are ignored. They hold drafts and reference material.
 - "Still open" is not a trigger. In real use it matched open PRs and issues, not unfinished work.
 - Lines that explain what blocked the check ("because", ", since", "blocked", "denied", "sandbox") pass.
