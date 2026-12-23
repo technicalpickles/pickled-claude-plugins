@@ -10,6 +10,7 @@ on:
       - 'plugins/actually-lsp/**'
       - 'plugins/discord/**'
       - 'plugins/hk/**'
+      - 'plugins/picklestack/**'
       - 'plugins/stay-principled/**'
       - 'plugins/tool-routing/**'
       - 'plugins/working-in-monorepos/**'
