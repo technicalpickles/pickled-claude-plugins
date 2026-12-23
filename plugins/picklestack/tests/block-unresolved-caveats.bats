@@ -193,3 +193,8 @@ run_hook() {
   run_hook "$(payload "I did not run the suite.")"
   echo "$output" | jq -e '.reason | contains("🥒 I double-checked, and there'"'"'s nothing more I can do right now.")'
 }
+
+@test "the reason asks for a result line first when something was run or fixed" {
+  run_hook "$(payload "I did not run the suite.")"
+  echo "$output" | jq -e '.reason | contains("opens with exactly 🥒 Found more I could check: (or 🥒 Found more I could do:")'
+}
