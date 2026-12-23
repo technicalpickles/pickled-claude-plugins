@@ -161,6 +161,12 @@
       "source": "./plugins/discord",
       "version": "0.1.0",
       "description": "Read Discord from a local archive and draft messages for the user to send, without automating their account"
+    },
+    {
+      "name": "herdr",
+      "source": "./plugins/herdr",
+      "version": "0.1.0",
+      "description": "Split work into linked side sessions from a Claude session in the Herdr desktop app"
     }
   ]
 }

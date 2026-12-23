@@ -1,0 +1,10 @@
+{
+  "name": "herdr",
+  "description": "Split work into linked side sessions from a Claude session running in the Herdr desktop app",
+  "author": {
+    "name": "Josh Nichols",
+    "email": "josh@technicalpickles.com"
+  },
+  "repository": "https://github.com/technicalpickles/pickled-claude-plugins",
+  "license": "MIT"
+}
