@@ -27,10 +27,13 @@ It prints nothing and exits 0 when no index is found, when `jq` is missing, or o
 
 ## Stop hook: block once on unresolved caveats
 
-`hooks/block-unresolved-caveats.sh` runs on `Stop`. When the final reply lists an unchecked item ("open problems", "did not run", "unverified") or asks permission for follow-up work ("want me to ..."), it blocks once and tells the model to run or fix each reversible item first. An item stays only when something blocks it or it needs the user's decision.
+`hooks/block-unresolved-caveats.sh` runs on `Stop`. When the final reply lists an unchecked item ("open problems", "did not run", "untested") or asks permission for follow-up work ("want me to ..."), it blocks once and tells the model to run or fix each reversible item first. An item stays only when something blocks it or it needs the user's decision.
 
 - Blocks once per turn: it passes through when `stop_hook_active` is set, so it cannot loop.
-- Lines that explain what blocked the check ("because", "blocked", "denied", "sandbox") pass.
+- When there is nothing left to run or fix, the model answers with one line instead of repeating its reply: `🥒 I double-checked, and there's nothing more I can do right now. Waiting on you to pick a name.` The second sentence appears only when something is waiting. The line has to make sense to someone who doesn't know the hook ran.
+- Tables, blockquotes and fenced code blocks are ignored. They hold drafts and reference material.
+- "Still open" is not a trigger. In real use it matched open PRs and issues, not unfinished work.
+- Lines that explain what blocked the check ("because", ", since", "blocked", "denied", "sandbox") pass.
 - Questions that mention an irreversible or outward-facing action (push, merge, deploy, delete, publish, send, open a PR, comment, email, create an issue, ticket) pass.
 - Each block appends one line (UTC timestamp, tab, first matched line) to `~/.cache/picklestack/stop-guard.log`, so you can review real hits and tune the phrases. `PICKLESTACK_STOP_GUARD_LOG` overrides the path. Where that path is not writable (a sandboxed role), the line goes to `$TMPDIR/picklestack-stop-guard.log` instead. A log failure never affects the hook.
 - `PICKLESTACK_STOP_GUARD=off` disables it.

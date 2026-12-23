@@ -128,6 +128,68 @@ run_hook() {
 }
 
 @test "still blocks an unquoted caveat on a line that also quotes something" {
-  run_hook "$(payload 'I quoted "foo" but the migration is still open.')"
+  run_hook "$(payload 'I quoted "foo" but the migration is untested.')"
   echo "$output" | jq -e '.decision == "block"'
+}
+
+# False alarms seen in real sessions.
+
+@test "allows still open as a status" {
+  run_hook "$(payload "The PR has every check passing. It is still open and unreleased.")"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "ignores caveat phrases in a table row" {
+  run_hook "$(payload $'Results:\n\n| Case | State |\n|---|---|\n| Upload | untested |\n\nThat is their table.')"
+  [ -z "$output" ]
+}
+
+@test "ignores caveat phrases in a quoted draft" {
+  run_hook "$(payload $'PR text:\n\n> The release tag is untested.\n\nPush is on hold.')"
+  [ -z "$output" ]
+}
+
+@test "ignores caveat phrases in a fenced prompt" {
+  run_hook "$(payload $'Paste this:\n\n```text\nSay what is unverified.\n```\n\nThen send it.')"
+  [ -z "$output" ]
+}
+
+@test "still blocks a caveat after a table, quote and fence" {
+  run_hook "$(payload $'| a | b |\n> quote\n```\ncode\n```\nI did not run the suite.')"
+  echo "$output" | jq -e '.decision == "block"'
+}
+
+@test "allows a how-should-I question" {
+  run_hook "$(payload "The files are too big to attach. How should I get these to the printer?")"
+  [ -z "$output" ]
+}
+
+@test "still blocks should I after other text" {
+  run_hook "$(payload "The fix is small. **Next:** should I write the test?")"
+  echo "$output" | jq -e '.decision == "block"'
+}
+
+@test "allows asking before opening a named PR or the PR just drafted" {
+  run_hook "$(payload "Want me to open a homelab PR for the upgrade?")"
+  [ -z "$output" ]
+  run_hook "$(payload "Should I open it with that, or change something first?")"
+  [ -z "$output" ]
+}
+
+@test "allows an item explained with since" {
+  run_hook "$(payload "The app token is untested, since the app does not exist yet.")"
+  [ -z "$output" ]
+}
+
+@test "blocks a caveat on a line with accented or non-ASCII characters" {
+  for text in "The café importer is untested." "É: I did not run the suite." "I didn’t run the suite."; do
+    run_hook "$(payload "$text")"
+    echo "$output" | jq -e '.decision == "block"'
+  done
+}
+
+@test "the reason asks for a one-line reply when there is nothing left to do" {
+  run_hook "$(payload "I did not run the suite.")"
+  echo "$output" | jq -e '.reason | contains("🥒 I double-checked, and there'"'"'s nothing more I can do right now.")'
 }
