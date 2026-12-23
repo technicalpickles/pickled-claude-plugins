@@ -72,3 +72,18 @@ jobs:
 
       - name: Run bats
         run: bats tests/
+
+  bats-picklestack:
+    name: bats (picklestack)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/picklestack
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats
+
+      - name: Run bats
+        run: bats tests/
