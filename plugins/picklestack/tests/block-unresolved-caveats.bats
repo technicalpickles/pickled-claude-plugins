@@ -196,5 +196,5 @@ run_hook() {
 
 @test "the reason asks for a result line first when something was run or fixed" {
   run_hook "$(payload "I did not run the suite.")"
-  echo "$output" | jq -e '.reason | contains("start with one line, 🥒 followed by what you did or found and what it changes")'
+  echo "$output" | jq -e '.reason | contains("opens with exactly 🥒 Found more I could check: (or 🥒 Found more I could do:")'
 }
