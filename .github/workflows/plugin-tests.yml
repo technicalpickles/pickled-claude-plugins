@@ -72,3 +72,19 @@ jobs:
 
       - name: Run bats
         run: bats tests/
+
+  bats-herdr:
+    name: bats (herdr)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/herdr
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats
+
+      - name: Run bats
+        run: bats tests/
+

@@ -53,6 +53,7 @@ See individual plugin READMEs for details on what each plugin provides.
 | [discord](plugins/discord) | Read Discord from a local archive and draft messages for the user to send, without automating their account | discord-read-and-draft, discord-setup |
 | [git](plugins/git) | Git workflow tools: commits, PRs, review inbox, checkout, and work triage | checkout, commit, git-worktrees, inbox, pull-feedback, pull-request, push, triage, update |
 | [github-actions](plugins/github-actions) | GitHub Actions CI tools: investigate failing runs via gh + a structured snapshot helper | investigating-runs |
+| [herdr](plugins/herdr) | Split work into linked side sessions from a Claude session in the Herdr desktop app | herdr-side |
 | [hk](plugins/hk) | Auto-wire hk's coding-agent integration (Stop check, instructions on first tool use inside an hk repo) in projects that have an hk config | hk-creating-checks |
 | [inflight-artifact](plugins/inflight-artifact) | Generate and refresh a private 'in-flight work' page (open PRs with CI links, sessions, tasks, what shipped) as a Claude artifact, with sections you shape by prompting | inflight-artifact-design, inflight-artifact-refresh |
 | [mcpproxy](plugins/mcpproxy) | MCP server management and integration tools | working-with-mcp |
