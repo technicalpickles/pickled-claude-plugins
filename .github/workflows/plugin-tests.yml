@@ -10,6 +10,7 @@ on:
       - 'plugins/actually-lsp/**'
       - 'plugins/discord/**'
       - 'plugins/hk/**'
+      - 'plugins/picklestack/**'
       - 'plugins/stay-principled/**'
       - 'plugins/tool-routing/**'
       - 'plugins/wait-for-it/**'
@@ -80,6 +81,21 @@ jobs:
     defaults:
       run:
         working-directory: plugins/discord
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats
+
+      - name: Run bats
+        run: bats tests/
+
+  bats-picklestack:
+    name: bats (picklestack)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/picklestack
     steps:
       - uses: actions/checkout@v4
 

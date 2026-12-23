@@ -27,6 +27,7 @@ woodpecker-cli pipeline log show <repo> <n> <step>
 ## Quirks
 
 - **Template keys differ by command.** `pipeline ls` uses Go struct names (`.Number`, `.Commit`). `pipeline ps` uses lowercase keys (`.workflow`, `.step`); `{{.Step.Name}}` prints `<no value>`.
+- **Step times** are `.step.Started` and `.step.Stopped`, in epoch seconds, 0 when unset. The API calls the second one `finished`, but the template uses the Go field name. From reading upstream source, CLIs older than 3.9.0 expect different JSON keys and print 0 for both, so every duration shows `-`.
 - **The default `pipeline ls` table prints each full commit message**, multi-line. Use `go-format` for anything you parse.
 - **No lookup by commit.** The snapshot scans the newest 100 pipelines and matches the commit itself.
 - **Pipeline numbers can have gaps.** Numbers missing from `pipeline ls` returned 404 from `pipeline show`, so the list looked complete. Why they vanish is unknown (checked on one repo).

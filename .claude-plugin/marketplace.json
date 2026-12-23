@@ -39,7 +39,7 @@
     {
       "name": "second-brain",
       "source": "./plugins/second-brain",
-      "version": "2.2.0"
+      "version": "2.3.0"
     },
     {
       "name": "tool-routing",
@@ -130,7 +130,7 @@
     {
       "name": "woodpecker",
       "source": "./plugins/woodpecker",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "description": "Investigate failed Woodpecker CI pipelines through woodpecker-cli (state, step states, first failed step log tail) and author .woodpecker.yml"
     },
     {
@@ -149,6 +149,12 @@
       "name": "inflight-artifact",
       "source": "./plugins/inflight-artifact",
       "version": "0.6.0"
+    },
+    {
+      "name": "picklestack",
+      "source": "./plugins/picklestack",
+      "version": "0.2.0",
+      "description": "Extra principle skills for pstack's poteto-mode, plus a UserPromptSubmit hook that injects an index of them. Additive to pstack; requires pstack"
     },
     {
       "name": "discord",
