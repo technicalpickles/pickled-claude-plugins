@@ -4,7 +4,7 @@
 
 Use `../ci-wait.sh <OWNER>/<REPO> <NUM>` in a background `Bash`. It reads
 public repos with unauthenticated `curl` (no credential prompts), falls back
-to `gh` for private ones, backs off from 30s to 5 minutes, and exits on a
+to `gh` for private ones, backs off from 10s to 2 minutes, and exits on a
 verdict. The recipes below are for watching something narrower.
 
 ## PR checks settling

@@ -12,8 +12,9 @@
 #
 # The gap between reads grows from --interval to --max-interval so a slow
 # pipeline costs few API calls, and --max-secs bounds it so a forgotten watch
-# can't run forever. Green must still hold --confirm-secs later, so a check
-# that registers late can't slip past.
+# can't run forever. Green must still hold on a second read, so a check that
+# registers late can't slip past: --confirm-secs later, or 15s if that is
+# shorter and a check was seen running.
 set -uo pipefail
 
 usage() {
@@ -26,10 +27,12 @@ repo="$1"
 num="$2"
 shift 2
 
-interval=30
-max_interval=300
+interval=10
+max_interval=120
 max_secs=3600
 confirm_secs=30
+settle_secs=15
+seen_pending=0
 no_checks_secs=300
 
 while [ $# -gt 0 ]; do
@@ -60,6 +63,7 @@ watch() {
   while IFS= read -r line; do
     printf '%s\n' "$line"
     last="$line"
+    case "$line" in *"pending: "[!\(]*) seen_pending=1 ;; esac
   done < <("$dir/watch-loop.sh" --label "$label" --probe "$probe" \
     --interval "$interval" --max-interval "$max_interval" \
     --until "$1" --max-secs "$2")
@@ -83,7 +87,13 @@ while true; do
 
   case "$state" in
     green*)
-      sleep "$confirm_secs"
+      # Checks register seconds apart at the start of a run. Once one has been
+      # seen running, only a follow-on job can still appear.
+      if [ "$seen_pending" -eq 1 ] && [ "$settle_secs" -lt "$confirm_secs" ]; then
+        sleep "$settle_secs"
+      else
+        sleep "$confirm_secs"
+      fi
       again="$($dir/probes/github-ci-state.sh "$repo" "$num" 2>&1)"
       if [ "$again" = "$state" ]; then
         echo "$label: VERDICT $state"
