@@ -154,10 +154,58 @@ git commit -m x"
 
 @test "read-only and non-HEAD-moving commands are silent in the primary" {
   for c in "status" "log" "diff" "fetch" "branch" "branch x" "worktree add -b x ../x" \
-    "stash" "stash list" "show HEAD" "push origin main"; do
+    "stash list" "stash show -p" "stash drop" "stash clear" "show HEAD" "push origin main"; do
     run_hook "git $c"
     assert_silent
   done
+}
+
+@test "every way of stashing changes away is denied in the primary" {
+  for c in "stash" "stash -u" "stash -m wip" "stash -- a.txt" "stash push" "stash push -m wip a.txt" \
+    "stash save wip" "stash branch x" "stash >/dev/null 2>&1" "stash 2>/dev/null"; do
+    run_hook "git $c"
+    assert_denied
+  done
+}
+
+@test "stashing in the linked worktree is silent" {
+  run_hook "git stash" "$WT"
+  assert_silent
+  run_hook "git -C \"$WT\" stash push -m x"
+  assert_silent
+}
+
+@test "the deny message names the stash form that was used" {
+  run_hook "git stash push -m x"
+  [[ "$output" == *'`git stash push` would run'* ]]
+  run_hook "git stash -u"
+  [[ "$output" == *'`git stash` would run'* ]]
+}
+
+@test "reading the stash inside a command substitution is silent" {
+  run_hook "n=\$(cd .; git stash list)"
+  assert_silent
+}
+
+@test "git restore is denied when it writes the working tree" {
+  for c in "a.txt" "." "-- a.txt" "-W a.txt" "--source HEAD~1 a.txt" "-s HEAD a.txt" "-sS a.txt" \
+    "--staged --worktree a.txt" "-S -W a.txt" "-SW a.txt" "-- --staged"; do
+    run_hook "git restore $c"
+    assert_denied
+  done
+}
+
+@test "git restore --staged only touches the index, so it is silent" {
+  for c in "--staged a.txt" "-S a.txt" "-qS a.txt" "--staged --source=HEAD~1 a.txt" "-S -s HEAD a.txt" \
+    "--staged -- a.txt" "a.txt --staged" "--staged -- -W"; do
+    run_hook "git restore $c"
+    assert_silent
+  done
+}
+
+@test "git restore in the linked worktree is silent" {
+  run_hook "git restore ." "$WT"
+  assert_silent
 }
 
 @test "non-git commands are silent" {

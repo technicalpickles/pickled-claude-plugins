@@ -91,6 +91,25 @@ pull_allowed() { # pull_allowed <dir> <args after pull...>
   [ -z "$(git -C "$d" status --porcelain 2>/dev/null)" ]
 }
 
+# `git restore` writes the working tree unless it is told to touch only the index.
+restore_writes_tree() { # restore_writes_tree <args after restore...>
+  local a staged="" worktree=""
+  for a in "$@"; do
+    case "$a" in
+      --) break ;;
+      --staged) staged=1 ;;
+      --w*) worktree=1 ;;
+      --*) ;;
+      -*)
+        a=${a%%s*} # -s takes the rest of the word as its value
+        case "$a" in *S*) staged=1 ;; esac
+        case "$a" in *W*) worktree=1 ;; esac
+        ;;
+    esac
+  done
+  [ -z "$staged" ] || [ -n "$worktree" ]
+}
+
 CUR=$cwd # directory the shell would be in, as `cd` segments change it
 WORDS=() # words of the segment being read
 
@@ -141,15 +160,14 @@ judge_segment() {
   case "$sub" in
     commit | pull | merge | rebase | reset | checkout | switch | cherry-pick | revert | am) ;;
     stash)
-      for arg in "${rest[@]}"; do
-        case "$arg" in
-          -*) ;;
-          pop | apply) label="stash $arg" ;;
-        esac
-        break
-      done
-      [ "$label" != stash ] || return 0
+      # These leave HEAD and the tree alone. Prefixes, because a word can end in the
+      # `)` of a command substitution.
+      case "${rest[0]}" in
+        list* | show* | drop* | clear* | create* | store*) return 0 ;;
+        pop | apply | push | save | branch) label="stash ${rest[0]}" ;;
+      esac
       ;;
+    restore) restore_writes_tree "${rest[@]}" || return 0 ;;
     *) return 0 ;;
   esac
 
