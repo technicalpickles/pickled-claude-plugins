@@ -2,6 +2,15 @@
   "hooks": {
     "PostToolUse": [
       {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/mute-hk-check.sh"
+          }
+        ]
+      },
+      {
         "matcher": "Bash|Read|Edit|MultiEdit|Write",
         "hooks": [
           {

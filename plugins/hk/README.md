@@ -36,7 +36,11 @@ Both hooks take the directory from the hook payload's `cwd` and run hk there. Cl
 
 When the check is stuck on something you can't or don't want to fix, type `/hk:mute`. The Stop check stays quiet for the rest of that session, and `/hk:unmute` turns it back on. There is nothing to clean up: a new session starts unmuted.
 
-A hook handles both commands, so no model turn runs and Claude can't mute its own check. `hk check` and your git hooks run as before. A check that is already running can be interrupted with Esc.
+A hook handles both commands, so typing them runs no model turn.
+
+Claude can mute too. A block tells it that, if its work didn't cause the failure and the check doesn't apply, it may call the `hk:mute` skill with a reason. You see the reason, `/hk:unmute` undoes it, and subagents can't do it. Nothing verifies the reason, so a mute you disagree with is one to undo.
+
+`hk check` and your git hooks run as before. A check that is already running can be interrupted with Esc.
 
 `--safe` refuses steps whose effect is unknown, so custom steps in `hk.pkl` need an `effect` (`read` or `write`) or Stop will block until they have one. See the `hk-creating-checks` skill.
 

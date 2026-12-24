@@ -3,8 +3,8 @@
 # claude-code` prints. hk does the rest: it runs `hk run check --safe`, stands down
 # on stop_hook_active, passes when there is no `check` hook, and always exits 0,
 # printing {"decision":"block",...} when the check fails (per hk's docs for
-# `agent stop-hook`). This script relays hk's output and exit status unchanged; it
-# only decides whether hk is there to ask and whether this Stop is worth a check. 570
+# `agent stop-hook`). This script decides whether hk is there to ask and whether this
+# Stop is worth a check, and adds how to mute to a block. Otherwise it relays hk. 570
 # and the hook's 600 in hooks.json are the seconds `hk agent hooks` prints: hk stops the
 # check at 570 and reports a block, which leaves Claude Code's own 600s hook timeout a
 # 30s margin.
@@ -38,7 +38,7 @@ nothing_local() {
 payload=$(cat)
 dir=$(hk_payload_dir "$payload")
 
-# The user ran /hk:mute in this session.
+# Muted in this session, by /hk:mute or by Claude through the hk:mute skill.
 muted=$(hk_mute_file "$(printf '%s' "$payload" | jq -r '.session_id // empty' 2>/dev/null)")
 [ -n "$muted" ] && [ -e "$muted" ] && exit 0
 
@@ -51,4 +51,14 @@ hk_ready "$dir" || exit 0
 nothing_local "$dir" && exit 0
 
 cd "$dir" || exit 0
-printf '%s' "$payload" | exec hk agent stop-hook --target claude-code --timeout 570
+result=$(printf '%s' "$payload" | hk agent stop-hook --target claude-code --timeout 570)
+status=$?
+
+# A block is the moment Claude needs to know it can mute, so say so on the end of it.
+hint=$'\n\n''If your work did not cause this and the check does not apply here (broken tool setup, unrelated files), you may mute it for this session: call the Skill tool with skill "hk:mute" and args set to a one-line reason, which the user sees. Fix what your own changes broke instead.'
+if [ -n "$muted" ] &&
+  hinted=$(printf '%s' "$result" | jq -ce --arg hint "$hint" 'select(.decision == "block") | .reason += $hint' 2>/dev/null); then
+  result=$hinted
+fi
+[ -n "$result" ] && printf '%s\n' "$result"
+exit "$status"

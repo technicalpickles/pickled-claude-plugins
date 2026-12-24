@@ -271,3 +271,38 @@ assert_says() { # assert_says <text the reply must hold>
   run stop_with
   assert_blocks sqlalchemy
 }
+
+skill_call() { # skill_call <args> [agent_id]
+  jq -nc --arg args "$1" --arg agent "${2:-}" \
+    '{session_id: "e2e", hook_event_name: "PostToolUse", tool_name: "Skill", tool_input: {skill: "hk:mute", args: $args}}
+     + (if $agent == "" then {} else {agent_id: $agent} end)' | bash "$MUTE"
+}
+
+@test "mute by Claude: a block says how, and a reason mutes and reaches the user" {
+  clone_of "$MISSING_IMPORT"
+  echo 'x = 2' > "$REPO/app.py"
+  export CLAUDE_PLUGIN_DATA="$BATS_TEST_TMPDIR/data"
+  run stop_with
+  assert_blocks 'skill "hk:mute"'
+
+  run skill_call 'deps are not installed in this checkout'
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.systemMessage | contains("deps are not installed")'
+
+  run stop_with
+  assert_quiet
+}
+
+@test "mute by Claude: no reason, or a subagent asking, mutes nothing" {
+  clone_of "$MISSING_IMPORT"
+  echo 'x = 2' > "$REPO/app.py"
+  export CLAUDE_PLUGIN_DATA="$BATS_TEST_TMPDIR/data"
+
+  run skill_call '  '
+  echo "$output" | jq -e '.hookSpecificOutput.additionalContext | contains("not muted")'
+  run skill_call 'a reason' agent-1
+  echo "$output" | jq -e '.hookSpecificOutput.additionalContext | contains("not muted")'
+
+  run stop_with
+  assert_blocks sqlalchemy
+}
