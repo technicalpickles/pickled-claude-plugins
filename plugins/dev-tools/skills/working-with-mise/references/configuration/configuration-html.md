@@ -108,6 +108,7 @@ These are version requests, which mise then resolves to concrete versions.
 | `[settings]` | Per setting. |
 | `[tasks]` | Per task name. A task from a nearer directory replaces the parent's task. Within one directory, a block without `run`, `run_windows`, or `file` adds metadata instead. See [which definition wins](https://mise.jdx.dev/tasks/task-discovery.html#which-definition-wins). |
 | `[tool_config]` | Not merged. It applies only to tools declared in the same [config root](#config-root). |
+| `[completions]` | Per command; the nearest file wins. |
 | `[secrets.*]` | Per field; the nearest project file wins. Ignored in global config. |
 | `[daemons]` | Per daemon. The nearest declaration replaces the whole daemon. |
 | `[daemons_settings]` | Per key, and inherited by child projects. Ignored in global and system config. |
@@ -173,7 +174,7 @@ ln -s ~/src/dotfiles/git ~/.config/mise/conf.d/git-tools
 
 mise reads only `mise.toml`, `mise.local.toml`, `mise.<env>.toml`, and `mise.<env>.local.toml` from a folder, and does not search folders recursively. Folders whose names start with `.` are ignored. `mise.<env>.toml` files load for explicit [config environments](https://mise.jdx.dev/configuration/environments.html) and [platform environments](https://mise.jdx.dev/configuration/environments.html#platform-environments), and are not affected by the `env_conf_d` migration.
 
-Folder fragments load after single-file fragments in the same `conf.d` directory, in alphabetical order by folder name, and before the directory's own config such as `config.toml`. Their environment files take the same place as `conf.d/<name>.<env>.toml` and `conf.d/<name>.<env>.local.toml` would. A folder's `mise.local.toml` loads just before the directory's own `config.local.toml`: it overrides the `.<env>.toml` files in the folder and the directory, but not their `.<env>.local.toml` files, following the [environment file order](https://mise.jdx.dev/configuration/environments.html#file-names-and-precedence). Tools declared in a project folder fragment share the project's lockfile.
+Folder fragments load after single-file fragments in the same `conf.d` directory, in alphabetical order by folder name, and before the directory's own config such as `config.toml`. Their environment files take the same place as `conf.d/<name>.<env>.toml` and `conf.d/<name>.<env>.local.toml` would. A folder's `mise.local.toml` loads just before the directory's own `config.local.toml`: it overrides the `.<env>.toml` files in the folder and the directory, but not their `.<env>.local.toml` files, following the [environment file order](https://mise.jdx.dev/configuration/environments.html#file-names-and-precedence). With [`env_conf_d`](https://mise.jdx.dev/configuration/environments.html#conf-d-environments) on, single-file `conf.d/<name>.local.toml` fragments load in the same place, before the folders' `mise.local.toml` files. Tools declared in a project folder fragment share the project's lockfile.
 
 For tasks, a folder is its own root. Its `[task_config]` applies only to the tasks it defines, and `task_config.includes = ["tasks"]` loads file tasks from the folder's `tasks/` directory without replacing the default task directories of the surrounding config, such as `~/.config/mise/tasks`. `[task_config]` values that the surrounding config sets with `cascade = true` still apply, except `includes`. When a folder and other config define a task with the same name, the task from the higher-precedence file wins, and a task found only in a default task directory, such as `.mise/tasks`, loses to one a config file defines. See [Task discovery and precedence](https://mise.jdx.dev/tasks/task-discovery.html).
 
@@ -283,7 +284,7 @@ When the directory has only `mise.local.toml`, writes go to `mise.local.toml`. F
 
 Other commands choose differently:
 
-- [`mise config get`](https://mise.jdx.dev/cli/config/get.html) and [`mise config set`](https://mise.jdx.dev/cli/config/set.html) use the highest-precedence loaded TOML file, which can be `mise.local.toml`. They skip the [override files](#override-file) unless you pass `--override`. Use `--file` to choose another project file.
+- [`mise config get`](https://mise.jdx.dev/cli/config/get.html), [`mise config set`](https://mise.jdx.dev/cli/config/set.html) and [`mise config unset`](https://mise.jdx.dev/cli/config/unset.html) use the highest-precedence loaded TOML file, which can be `mise.local.toml`. They skip the [override files](#override-file) unless you pass `--override`. Use `--file` to choose another project file.
 - [`mise tasks set`](https://mise.jdx.dev/cli/tasks/set.html) and [`mise tasks rm`](https://mise.jdx.dev/cli/tasks/rm.html) use the one loaded config file that defines the task, and stop when several do. Use `--env`, `--global` or `--path` to choose one.
 - [`mise unuse`](https://mise.jdx.dev/cli/unuse.html) uses the first loaded config that declares a requested tool, other than an [override file](#override-file). A version-qualified argument matches the configured request literally: `node@20` matches `node = "20"`, not `node = "20.0.0"`. Use `--path` to choose the file.
 
@@ -341,7 +342,7 @@ From highest to lowest precedence:
 
 A file overrides only the keys it sets; the others keep their inherited values. `env` replaces the inherited list, and `env = []` clears it, with one exception: a file found from the current directory cannot drop an environment that `~/.config/mise/miserc.local.toml`, `~/.config/mise/miserc.toml` or `/etc/mise/miserc.toml` selects. Those names stay in the list in their own order, ahead of the project's own, so a project cannot turn off a baseline such as `paranoid = true` that you load from a global environment. A project's `env_conf_d` likewise applies only to project directories: fragments in `~/.config/mise/conf.d` and `/etc/mise/conf.d` follow the global and system files. The `-E` flag and environment variables such as `MISE_ENV` and `MISE_ENV_CONF_D` override every `.miserc.toml` file.
 
-The environments a file found from the current directory adds or turns on, through `env`, `env_sets` or `auto_env`, select project files only. The files in `~/.config/mise` and `/etc/mise`, such as `config.ci.toml`, follow the global and system `miserc.toml` files, `-E`, `MISE_ENV` and `MISE_AUTO_ENV`: they need no trust and can set `yes` or `paranoid`, so a project cannot load or skip one.
+The environments a file found from the current directory selects, through `env`, `env_sets` or `auto_env`, load the matching files in `~/.config/mise` and `/etc/mise` too, such as `config.ci.toml`, as well as the project's own. A project can turn `auto_env` on, but cannot turn off an `auto_env = true` set in the global or system `miserc.toml`.
 
 `ignored_config_paths` is the other exception. A file found from the current directory adds its entries to the list it inherits, from the global and system files and from the files in parent directories, and cannot remove one, so a checkout under an ignored path cannot un-ignore itself with `ignored_config_paths = []`. The global and system files still replace each other's list, and `MISE_IGNORED_CONFIG_PATHS` replaces them all.
 
@@ -422,6 +423,7 @@ _.source = "scripts/env.sh"
 | `[[watch_files]]` | Commands run when files change | [Hooks](https://mise.jdx.dev/hooks.html) |
 | `[shell_alias]` | Shell aliases defined while you are in the directory; needs activation | [Shell aliases](https://mise.jdx.dev/shell-aliases.html) |
 | `[wrappers]` | Commands that intercept a binary name | [Command wrappers](https://mise.jdx.dev/dev-tools/shims.html#command-wrappers) |
+| `[completions]` (experimental) | Shell completions for the commands of active tools; needs activation | [Completions](https://mise.jdx.dev/dev-tools/packslip-resources.html#declared-completions) |
 | `include` | Config files merged into this one | [`include`](#include) |
 | `min_version` | Oldest mise release that can use this file | [`min_version`](#minimum-mise-version) |
 | `monorepo_root`, `[monorepo]` | `//path:task` addressing; trusting the root trusts the configs below it | [Monorepo tasks](https://mise.jdx.dev/tasks/monorepo.html) |
@@ -477,6 +479,8 @@ node = "https://github.com/my-org/mise-node.git#v1.2.0" # a branch, tag, or full
 ```
 
 A ref pinned to a commit must be the full SHA; mise rejects abbreviated SHAs because they cannot be fetched from the remote. The plugin type prefix, such as `asdf:`, `vfox:`, or `vfox-backend:`, is optional. Without it, mise clones the plugin and detects its type from the plugin's files.
+
+When more than one config file names the same plugin, the closest one wins, so a project's entry replaces a global one. This holds even if only one of the two keys has a type prefix.
 
 An entry applies only to new installs. When an installed plugin no longer matches its entry (a different URL, or a ref that is not checked out), `mise install`, `mise plugins install`, and `mise doctor` warn about it. Run `mise plugins install --force <name>` to reinstall it from `[plugins]`. To install a plugin from a URL once without sharing it, run `mise plugins install <name> <git-url>` instead.
 

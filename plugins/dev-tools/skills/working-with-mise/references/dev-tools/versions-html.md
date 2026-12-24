@@ -156,7 +156,7 @@ A `.tool-versions` or idiomatic version file may be a symlink to a version file 
 
 ### Enable idiomatic version files [​](#enabling-idiomatic-version-files)
 
-[`idiomatic_version_file_enable_tools`](https://mise.jdx.dev/configuration/settings.html#idiomatic_version_file_enable_tools) lists the tools whose idiomatic files mise reads. It is empty by default; see [discussion #4345](https://github.com/jdx/mise/discussions/4345) for why. To stop reading them for a tool, for example because uv manages `.python-version`, remove that tool from the list in your global config, or run `mise settings unset idiomatic_version_file_enable_tools` to clear it.
+[`idiomatic_version_file_enable_tools`](https://mise.jdx.dev/configuration/settings.html#idiomatic_version_file_enable_tools) lists the tools whose idiomatic files mise reads. It is empty by default; see [discussion #4345](https://github.com/jdx/mise/discussions/4345) for why. The lists from every config file are combined, so a project adds to what its parent and global configs enable. To stop reading them for a tool, for example because uv manages `.python-version`, remove that tool from the lists that name it. To start over in one project, set the list to `[]` there.
 
 To turn off one file while keeping the tool's others, add a `tool:filename` pair to [`idiomatic_version_file_disable_files`](https://mise.jdx.dev/configuration/settings.html#idiomatic_version_file_disable_files). This keeps `.nvmrc` for Node.js but leaves `package.json` to package managers:
 

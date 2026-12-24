@@ -157,6 +157,7 @@ These [tool options](https://mise.jdx.dev/dev-tools/tool-options.html) apply to 
 | [`prerelease`](#prerelease) | `false` | Include prerelease versions. |
 | [`trust`](#trust) | Apply configured stampers | Use `"vendor"` to exempt this tool from stamp requirements. |
 | [`allow_unlogged`](#allow-unlogged) | `false` | Accept key-signed bundles without transparency-log evidence. |
+| [`trusted_root`](#trusted-root) | Sigstore's public trust root | Verify a vendor that signs with a private Sigstore instance. |
 | [`ignore_requirements`](#ignore-requirements) | `false` | Install despite confirmed host requirement failures. |
 
 ### `variant` [​](#variant)
@@ -254,6 +255,19 @@ In [safe mode](https://mise.jdx.dev/security.html#safe-mode) the option counts o
 ### `allow_unlogged` [​](#allow-unlogged)
 
 Set to `true` only when your policy accepts key-signed bundles without transparency-log evidence. Signature and artifact verification still apply.
+
+### `trusted_root` [​](#trusted-root)
+
+The path of a Sigstore `trusted_root.json` to verify this tool's releases against, in place of Sigstore's public trust root. Use it for a vendor that signs with its own Sigstore instance, such as a company that keeps the names of its private repositories out of the public transparency log (`packslip create --signing-config`). The root certifies the instance's Fulcio and Rekor; the signer pin still decides who may sign.
+
+```
+[tools]
+"packslip:github.com/acme/internal-tool" = { version = "latest", trusted_root = "/etc/acme/sigstore/trusted_root.json" }
+```
+
+The path must be absolute or start with `~/`, so that it names the same file wherever mise runs. The vendor's release list is checked against the same root. [Stamps](https://mise.jdx.dev/dev-tools/packslip-verification.html#stamps) are still checked against Sigstore's public trust root.
+
+A trust root decides which certificates are genuine, so a root a project names could vouch for a forged certificate of the signer mise already pinned. In [safe mode](https://mise.jdx.dev/security.html#safe-mode) the option counts only where a `[tools]` entry of global or system config sets it for the tool. mise refuses the tool when its request names any other root.
 
 ### `ignore_requirements` [​](#ignore-requirements)
 

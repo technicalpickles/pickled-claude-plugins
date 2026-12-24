@@ -67,6 +67,7 @@ The top level can contain:
 | `[conda-packages.<platform>]` | Conda dependency packages, keyed per channel, each with `url` and `checksum`; platform entries refer to them through `conda_deps` |
 | `[package-pins]` | The [source repository](#npm-package-provenance) an npm package stays pinned to once none of its entries names one, keyed by backend |
 | `[[tools.<name>]]` | One locked version of a tool |
+| `[[skills.<name>]]` | The commit and content a [declared skill](https://mise.jdx.dev/dev-tools/packslip-resources.html#locking-declared-skills) is locked to |
 
 A `[conda-packages]` key is the package's file name without its extension, then `@` and a hash of the channel subdir that serves it, as in `zlib-1.3.1-hb9d3cd8_2@<hash>`: a file name is unique only within one channel, and tools from different channels share this section. A key with the file name alone is read only for a package in the tool's own channel. mise refuses an entry whose url is in another channel than the tool's, or whose key names another channel than its url, and `mise lock` resolves such a tool again.
 
@@ -82,8 +83,9 @@ A package's `checksum` is the sha256 its channel declares, or its md5 when the c
 | 3 | `repository_ids` for packslip tools |
 | 4 | `provenance`, the [source repository](#npm-package-provenance) of an npm tool |
 | 5 | `[package-pins]`, which keeps an npm package's pin once its pinned entries are gone |
+| 6 | `[[skills.<name>]]`, the pins of [declared skills](#declared-skills) |
 
-New lockfiles use version 5. mise keeps an existing lockfile at its version during ordinary updates, so teammates on an older mise can still read it. A lockfile older than version 3 omits packslip repository IDs, one older than version 4 omits npm source repositories, and one older than version 5 drops an npm package's pin when its pinned entries are pruned; mise warns when a release provides them. A mise that is older than a lockfile's format refuses to read it.
+New lockfiles use version 5. Version 6 is only for a lockfile that records a [declared skill](#declared-skills): recording one moves a version 5 lockfile there, and removing the last one moves it back. Otherwise mise keeps an existing lockfile at its version during ordinary updates, so teammates on an older mise can still read it. A lockfile older than version 3 omits packslip repository IDs, one older than version 4 omits npm source repositories, and one older than version 5 drops an npm package's pin when its pinned entries are pruned; mise warns when a release provides them. A mise that is older than a lockfile's format refuses to read it.
 
 Run `mise lock --upgrade` to move a lockfile to the latest format. It processes every configured tool and cannot be combined with tool arguments. `mise lock` warns when a lockfile uses an older format. Other lockfile-aware commands warn once a newer format has been out for six months: version 0 lockfiles after 23 February 2027, version 1 after 13 March 2027, version 2 after 27 March 2027, version 3 after 3 May 2027, and version 4 after 28 May 2027.
 
@@ -169,7 +171,7 @@ backend = "npm:@sigstore/bundle"
 provenance = { repository = "github.com/sigstore/sigstore-js" }
 ```
 
-`repository` is `github.com/owner/repo` or `gitlab.com/group/project`. A later install must show provenance from that repository, so a release published from another repository fails. A package that stops publishing provenance fails too, rather than installing unchecked. The pin also covers a version the lockfile has no entry for yet, such as the one `mise upgrade` moves to: it must show the repository the package's locked versions are pinned to, and its new entry keeps the pin. A version locked without a pin keeps none. To follow a package that moved to another repository, or to move to an unlocked release from before it published provenance, first edit or remove the `provenance` line in every entry of the package and its `[package-pins]` or `[package-pin-conflicts]` record: while its entries pin different repositories, a version with no entry has none to be checked against, so installing it fails. The entry is recorded by `mise install`, not by `mise lock`, and only while `npm.provenance` or the paranoid `provenance` category is on. A version that is already installed is not verified again; reinstall it to check it against the entry. To add the pin to an existing version 3 lockfile, run `mise lock --upgrade` and then `mise install --force`.
+`repository` is `github.com/owner/repo` or `gitlab.com/group/project`. A later install must show provenance from that repository, so a release published from another repository fails. A package that stops publishing provenance fails too, rather than installing unchecked. The pin also covers a version the lockfile has no entry for yet, such as the one `mise upgrade` moves to: it must show the repository the package's locked versions are pinned to, and its new entry keeps the pin. A version locked without a pin keeps none. To follow a package that moved to another repository, or to move to an unlocked release from before it published provenance, first edit or remove the `provenance` line in every entry of the package and its `[package-pins]` or `[package-pin-conflicts]` record: while its entries pin different repositories, a version with no entry has none to be checked against, so installing it fails. The entry is recorded only while `npm.provenance` or the paranoid `provenance` category is on, by `mise install` and by `mise lock`. `mise lock` checks the package against the integrity its dependency graph pins, which is what an install of that graph fetches, so a lockfile it writes does not change on the first install. It does not check again a version whose entry already names a repository. A version that is already installed is not verified again by `mise install`; reinstall it to check it against the entry. To add the pin to an existing version 3 lockfile, run `mise lock --upgrade`.
 
 Locking a package back to a release from before it published provenance prunes the entries that named its repository. A version 5 lockfile keeps that repository apart from the entries, so the next upgrade is still checked against it:
 
@@ -198,6 +200,22 @@ toml
 While it is recorded, a version with no entry of its own has no repository to be checked against, so installing it fails, as it did before the lock. No request resolves to the record. To settle the conflict, fix the stale pins and delete the record; mise drops it on its own once the package has no entries.
 
 An older lockfile cannot hold the record, so there `mise lock` leaves the package's entries as they are and warns until the stale pins are removed or the lockfile is upgraded with `mise lock --upgrade`. A lock that does not replace any of the package's entries, such as one limited to other tools, records nothing.
+
+## Declared skills [​](#declared-skills)
+
+Each `[[skills.<name>]]` entry pins one [declared skill](https://mise.jdx.dev/dev-tools/packslip-resources.html#locking-declared-skills):
+
+| Field | Meaning |
+| --- | --- |
+| `source` | The repository, as the config names it |
+| `path` | The skill's directory in the repository |
+| `ref` | The config's `ref`; absent for the default branch |
+| `version` | The config's `version`, for a skill that follows releases |
+| `tag` | The tag of the release `version` selected |
+| `commit` | The commit mise fetches |
+| `checksum` | A digest of the names and contents of the files mise fetched |
+
+An entry is read only while the declaration's `source`, `path`, `ref` and `version` equal its own. A name has more than one entry when the subprojects of a [monorepo](https://mise.jdx.dev/dev-tools/mise-lock.html#monorepos) declare it differently.
 
 ## Platform keys [​](#platform-keys)
 
@@ -251,9 +269,11 @@ Directory names follow the tool's spelling: `pypi:black` uses `pypi-black/` and 
 
 Any lockfile not named `mise.lock` gets its own subdirectory named after it. If you ignore `mise.local.lock` in Git, ignore `.mise/locks/mise.local/` too. In a monorepo with root lockfiles, sidecars follow the root lockfile.
 
+The table gives the directory for a new lockfile. Once a lockfile records its sidecars in one of these directories, mise keeps using that directory. A global config kept in a dotfiles repository is usually locked there as a project, so its sidecars go to `.mise/locks/`. When the deployed copy is used as `~/.config/mise`, its sidecars stay in `.mise/locks/` and are not moved to `locks/`. This also works the other way round.
+
 If `mise.lock` is a symlink, mise resolves sidecar paths relative to the symlink's target and writes new sidecars beside it. A dotfiles repository that links each file individually therefore keeps new sidecars in the repository without extra symlinks.
 
-Below the lockfile's directory, mise does not follow symlinks to sidecars. A sidecar file that is a link, or that sits in a linked directory, counts as unreadable, writing a sidecar through such a link fails, and a linked `.mise` or `.mise/locks` directory is never cleaned up. A checkout therefore cannot make `mise lock` copy one of your files into the repository or delete directories outside it.
+Below the lockfile's directory, mise does not follow symlinks to sidecars. A sidecar file that is a link, or that sits in a linked directory, counts as unreadable, writing a sidecar through such a link fails, and a linked `.mise` or `.mise/locks` directory is never cleaned up. A recorded directory that is reached through such a link is not kept either: mise uses the directory from the table. A checkout therefore cannot make `mise lock` copy one of your files into the repository or delete directories outside it.
 
 ### Listing sidecars [​](#listing-sidecars)
 
@@ -338,6 +358,6 @@ Pager
 
 [Previous pageLockfile (mise.lock)](https://mise.jdx.dev/dev-tools/mise-lock.html)
 
-[Next pageGit provider tokens](https://mise.jdx.dev/dev-tools/github-tokens.html)
+[Next pageUpdate pull requests (experimental)](https://mise.jdx.dev/dev-tools/upgrade-prs.html)
 
 MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

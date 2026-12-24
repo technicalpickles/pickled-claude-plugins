@@ -91,6 +91,8 @@ When the two shim directories are the same, mise manages one combined set of shi
   Defaults env_keep += "MISE_SYSTEM_DATA_DIR"
   ```
 
+- mise keeps version links such as `latest` up to date in the system directory. When you cannot write a tool's directory there, mise only changes it, with `sudo`, for a command that installs into or removes from it, or for `mise install --system` or a `mise install --shared` that names it. Installing your own tools leaves it alone, including versions your user cannot read.
+
 ## Other shared directories [​](#other-shared-directories)
 
 `mise install --shared <DIR>` installs into any directory you choose. To have mise look for installed versions there, list the directory in [`shared_install_dirs`](https://mise.jdx.dev/configuration/settings.html#shared_install_dirs). mise reads those directories but never installs into them on its own. The system installs directory is always searched when it exists, so it does not need to be listed.

@@ -58,7 +58,7 @@ mise uses the first method that applies:
 1. A Git source always builds with `cargo install --git`.
 2. The `features` option, or `default-features = false`, needs a source build, so mise runs `cargo install`.
 3. If [`cargo.binstall`](https://mise.jdx.dev/dev-tools/backends/cargo.html#cargo.binstall) is on (the default) and `cargo-binstall` is installed through mise or on `PATH`, mise runs cargo-binstall with its compile strategy turned off. When cargo-binstall reports that no prebuilt binary exists (exit code 94), mise runs `cargo install` instead. Other cargo-binstall errors fail the install.
-4. If cargo-binstall is not installed and [`cargo.binstall_native = true`](https://mise.jdx.dev/dev-tools/backends/cargo.html#cargo.binstall_native), mise tries its own prebuilt-binary installer and runs `cargo install` when it finds no binary. That installer only reads crates.io, so mise skips it when [`cargo.registry_name`](https://mise.jdx.dev/dev-tools/backends/cargo.html#cargo.registry_name) is set, or when your Cargo configuration sets `registry.default` (or `CARGO_REGISTRY_DEFAULT`) to a registry other than `crates-io` or replaces the crates.io source. A crate's `pkg-url` must be an `https` URL: a crate whose `pkg-url` gives another scheme is built with `cargo install`. Your [`url_replacements`](https://mise.jdx.dev/url-replacements.html) still apply to that URL, and a rule that rewrites it to `http` downloads the binary over `http`. When the crate declares a minisign key in `package.metadata.binstall.signing`, a binary whose signature does not verify against that key is not installed, and mise runs `cargo install`.
+4. If cargo-binstall is not installed and [`cargo.binstall_native = true`](https://mise.jdx.dev/dev-tools/backends/cargo.html#cargo.binstall_native), mise tries its own prebuilt-binary installer and runs `cargo install` when it finds no binary. That installer only reads crates.io, so mise skips it when the tool's [`registry`](#registry) option or [`cargo.registry_name`](https://mise.jdx.dev/dev-tools/backends/cargo.html#cargo.registry_name) names another registry, or when your Cargo configuration sets `registry.default` (or `CARGO_REGISTRY_DEFAULT`) to a registry other than `crates-io` or replaces the crates.io source. A crate's `pkg-url` must be an `https` URL: a crate whose `pkg-url` gives another scheme is built with `cargo install`. Your [`url_replacements`](https://mise.jdx.dev/url-replacements.html) still apply to that URL, and a rule that rewrites it to `http` downloads the binary over `http`. When the crate declares a minisign key in `package.metadata.binstall.signing`, a binary whose signature does not verify against that key is not installed, and mise runs `cargo install`.
 5. Otherwise mise runs `cargo install`.
 
 Set [`cargo.binstall_only = true`](https://mise.jdx.dev/dev-tools/backends/cargo.html#cargo.binstall_only) to fail instead of building from source; options that need a source build then fail too. A Git source is unaffected and still builds with `cargo install --git`. Set `cargo.binstall = false` to always build. A prebuilt binary ignores your Cargo build configuration, so turn binstall off when that configuration must apply.
@@ -151,6 +151,40 @@ Build with the crate's own `Cargo.lock` (`cargo install --locked`). This is the 
 
 This is the crate's `Cargo.lock`, not [`mise.lock`](https://mise.jdx.dev/dev-tools/mise-lock.html), which records the version of the tool mise installed.
 
+### `registry` [​](#registry)
+
+Install a crate from a different registry than the rest. The value is the name of an [alternate registry](https://doc.rust-lang.org/cargo/reference/registries.html#using-an-alternate-registry) in your Cargo configuration, and it overrides [`cargo.registry_name`](https://mise.jdx.dev/dev-tools/backends/cargo.html#cargo.registry_name). Use `crates-io` to take one tool from crates.io while that setting names another registry.
+
+```
+[settings]
+cargo.registry_name = "mirror"
+
+[tools]
+"cargo:ripgrep" = "latest"                                # from mirror
+"cargo:my-tool" = { version = "0.2", registry = "corp" }  # from corp
+"cargo:eza" = { version = "latest", registry = "crates-io" }
+```
+
+Define each registry in `$CARGO_HOME/config.toml`, or with `CARGO_REGISTRIES_<NAME>_INDEX`:
+
+toml
+
+```
+[registries.corp]
+index = "sparse+https://cargo.example.com/index/"
+```
+
+mise lists versions from a sparse index. If the registry requires authentication, mise sends the token from `CARGO_REGISTRIES_<NAME>_TOKEN` or from `$CARGO_HOME/credentials.toml` (written by `cargo login --registry <name>`). It does not run other Cargo credential providers. With a git index, or when it finds no token for a registry that requires one, mise cannot list the versions of a tool that has the `registry` option, so request an exact version such as `"0.2.1"`. For a registry selected by `cargo.registry_name`, it lists them from crates.io in both cases.
+
+If projects point the same registry name at different indexes, set the index in the tool's [`install_env`](https://mise.jdx.dev/dev-tools/backends/cargo.html#install-env), or give each index its own name:
+
+```
+[tools]
+"cargo:my-tool" = { version = "0.2.1", registry = "corp", install_env = { CARGO_REGISTRIES_CORP_INDEX = "sparse+https://a.example.com/index/" } }
+```
+
+With [`install_layout = "identity"`](https://mise.jdx.dev/configuration/settings.html#install_layout), `install_env` is part of what identifies an install, so each index gets its own. An index set in `[env]`, the shell or Cargo's config files is not, and projects that differ only there share one install. The default `legacy` layout keeps one install per tool version either way.
+
 ## Settings [​](#settings)
 
 Set these under `[settings]` in a config file, with [`mise settings set`](https://mise.jdx.dev/cli/settings/set.html), or with a setting's environment variable where it has one. See [which value wins](https://mise.jdx.dev/configuration/settings.html#which-value-wins) when a setting is set in more than one place.
@@ -209,7 +243,9 @@ Cargo registry to install crates from instead of crates.io.
 - Default: unset
 - Environment variable: `MISE_CARGO_REGISTRY_NAME`
 
-The name of an [alternate registry](https://doc.rust-lang.org/cargo/reference/registries.html#using-an-alternate-registry) defined in your Cargo configuration (`[registries.<name>]`), such as a private mirror. mise passes it to `cargo install` as `--registry`, and does not use its own prebuilt-binary installer while it is set.
+The name of an [alternate registry](https://doc.rust-lang.org/cargo/reference/registries.html#using-an-alternate-registry) defined in your Cargo configuration (`[registries.<name>]`), such as a private mirror. mise passes it to `cargo install` as `--registry`, and does not use its own prebuilt-binary installer while it is set. A tool's [`registry`](https://mise.jdx.dev/dev-tools/backends/cargo.html#registry) option overrides it.
+
+mise lists versions from the registry's index when it is a sparse index. For other indexes, and for a registry that requires authentication when mise finds no token, it lists them from crates.io, which suits a crates.io mirror.
 
 ## Troubleshooting [​](#troubleshooting)
 

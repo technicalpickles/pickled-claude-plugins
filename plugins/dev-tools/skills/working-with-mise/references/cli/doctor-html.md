@@ -9,6 +9,8 @@ Check your mise setup for problems
 
 Prints mise's version, whether shell activation and shims are set up, its directories, the config files, tools, and environment in use, and its settings, then lists any problems and warnings with a suggested fix. Exits with status 1 when it finds a problem. Include this output when you report a bug.
 
+With the experimental `verify_installs` setting on, it also checks each installed version in the current toolset against the `tree` digest mise.lock records for it, without reinstalling anything. A tool whose files differ is a problem; one whose files differ from a digest from mise-versions that no install has confirmed is only a warning. See <https://mise.jdx.dev/dev-tools/mise-lock.html#verifying-installed-tools>.
+
 ## Flags [​](#flags)
 
 - **`-J --json`** — Output in JSON format
@@ -45,7 +47,7 @@ Last updated:
 
 Pager
 
-[Previous pagemise deps remove](https://mise.jdx.dev/cli/deps/remove.html)
+[Previous pagemise deps upgrade](https://mise.jdx.dev/cli/deps/upgrade.html)
 
 [Next pagemise doctor path](https://mise.jdx.dev/cli/doctor/path.html)
 

@@ -49,7 +49,14 @@ When a setting is set in more than one place, mise uses the first of these that 
 6. `[settings]` in the system config, `/etc/mise/config.toml`
 7. The default
 
-[`minimum_release_age_excludes`](https://mise.jdx.dev/configuration/settings.html#minimum_release_age_excludes) is the exception: it combines the lists from every config file, and its environment variable replaces the combined list. In [safe mode](https://mise.jdx.dev/security.html#safe-mode), mise ignores `[settings]` in project config.
+A few settings are combined across config files instead. For each, the environment variable still replaces the combined value:
+
+- [`idiomatic_version_file_enable_tools`](https://mise.jdx.dev/configuration/settings.html#idiomatic_version_file_enable_tools) combines the lists from every file. An empty list drops the tools from every lower-precedence file.
+- [`minimum_release_age_excludes`](https://mise.jdx.dev/configuration/settings.html#minimum_release_age_excludes) combines the lists from every file.
+- [`aqua.registries`](https://mise.jdx.dev/dev-tools/backends/aqua.html#aqua.registries) combines the lists, and searches the registries of the higher-precedence file first.
+- [`url_replacements`](https://mise.jdx.dev/configuration/settings.html#url_replacements) combines the rules. A higher-precedence file's rules apply first, and win for a key that both set.
+
+In [safe mode](https://mise.jdx.dev/security.html#safe-mode), mise ignores `[settings]` in project config.
 
 ## Settings with restricted locations [​](#settings-with-restricted-locations)
 
@@ -91,7 +98,7 @@ Environment variables that are not settings, such as `MISE_DATA_DIR`, are listed
 
 ## Reference [​](#reference)
 
-Groups: [`age`](#age), [`aqua`](#aqua), [`cargo`](#cargo), [`conda`](#conda), [`dotfiles`](#dotfiles), [`dotnet`](#dotnet), [`erlang`](#erlang), [`forgejo`](#forgejo), [`github`](#github), [`github_relay`](#github_relay), [`gitlab`](#gitlab), [`go`](#go), [`history`](#history), [`hook_env`](#hook_env), [`java`](#java), [`node`](#node), [`npm`](#npm), [`oci`](#oci), [`otel`](#otel), [`packslip`](#packslip), [`prune`](#prune), [`pypi`](#pypi), [`python`](#python), [`ruby`](#ruby), [`rust`](#rust), [`sandbox`](#sandbox), [`self_update`](#self_update), [`shims`](#shims), [`skills`](#skills), [`sops`](#sops), [`spm`](#spm), [`status`](#status), [`swift`](#swift), [`system_packages`](#system_packages), [`task`](#task), [`tool_update`](#tool_update), [`upgrade`](#upgrade), [`write_targets`](#write_targets), [`zig`](#zig)
+Groups: [`age`](#age), [`aqua`](#aqua), [`cargo`](#cargo), [`conda`](#conda), [`deps`](#deps), [`dotfiles`](#dotfiles), [`dotnet`](#dotnet), [`erlang`](#erlang), [`forgejo`](#forgejo), [`github`](#github), [`github_relay`](#github_relay), [`gitlab`](#gitlab), [`go`](#go), [`history`](#history), [`hook_env`](#hook_env), [`http`](#http), [`java`](#java), [`nix`](#nix), [`node`](#node), [`npm`](#npm), [`oci`](#oci), [`otel`](#otel), [`packslip`](#packslip), [`prune`](#prune), [`pypi`](#pypi), [`python`](#python), [`ruby`](#ruby), [`rust`](#rust), [`sandbox`](#sandbox), [`self_update`](#self_update), [`shims`](#shims), [`skills`](#skills), [`sops`](#sops), [`spm`](#spm), [`status`](#status), [`swift`](#swift), [`system_packages`](#system_packages), [`task`](#task), [`tool_update`](#tool_update), [`upgrade`](#upgrade), [`write_targets`](#write_targets), [`zig`](#zig)
 
 ### `activate_aggressive`[Permalink to activate\_aggressive](#activate_aggressive)
 
@@ -255,6 +262,8 @@ Each entry is a repository URL, a URL to a `registry.yaml` file, an absolute `fi
 
 Relative paths resolve only from config files, so a path in `MISE_AQUA_REGISTRIES` must be an absolute `file://` URL. `mise settings` writes the value into a config file, so a relative path set that way resolves against that file's config root (`$HOME` for the global config).
 
+Lists from several config files are combined, with the entries of the higher-precedence file searched first, so a project can add a registry without dropping the global or system ones. `MISE_AQUA_REGISTRIES` replaces the combined list.
+
 While [`aqua.baked_registry`](#aqua.baked_registry) is on, the baked-in registry is the fallback for packages these registries do not define. With [`registry_floating`](https://mise.jdx.dev/configuration/settings.html#registry_floating), mise also downloads the official aqua registry and checks it after the configured registries and before the baked-in one, falling back to the baked-in registry if the download fails. Downloaded registries are cached for [`aqua.registry_cache_ttl`](#aqua.registry_cache_ttl); `file://` registries are read directly. See [Custom registry](https://mise.jdx.dev/dev-tools/backends/aqua.html#custom-registry).
 
 #### `aqua.registry_cache_ttl`[Permalink to aqua.registry\_cache\_ttl](#aqua.registry_cache_ttl)
@@ -300,16 +309,16 @@ Architecture of the precompiled binaries mise downloads.
 
 ### `auto_env`[Permalink to auto\_env](#auto_env)miserc
 
-Automatically enable platform config environments (unix, {os}, {os}-{arch}).
+Automatically enable platform config environments (unix, {os}, Linux distro family, wsl, {os}-{arch}).
 
 - Type: `boolean`
 - Default: `false` ( `true` from mise 2027.6.0)
 - Environment variable: `MISE_AUTO_ENV`
 - Set in: a [`.miserc.toml`](https://mise.jdx.dev/configuration.html#miserc) file or `MISE_AUTO_ENV`. mise reads it before config files load, so `[settings]` in `mise.toml` has no effect. See [settings read before config files](https://mise.jdx.dev/configuration/settings.html#early-initialization).
 
-When enabled, mise treats these as active config environments, in addition to any explicit `MISE_ENV`: `unix` on Unix-family platforms, the OS name (`linux`, `macos` or `windows`), and `{os}-{arch}`, such as `macos-arm64` or `windows-x64`. Architecture names follow mise's spelling: `x86_64` becomes `x64` and `aarch64` becomes `arm64`.
+When enabled, mise treats these as active config environments, in addition to any explicit `MISE_ENV`: `unix` on Unix-family platforms, the OS name (`linux`, `macos` or `windows`), and `{os}-{arch}`, such as `macos-arm64` or `windows-x64`. Architecture names follow mise's spelling: `x86_64` becomes `x64` and `aarch64` becomes `arm64`. On Linux it also activates the distro family (`alpine`, `arch`, `debian`, `fedora` or `suse`) and, inside WSL, `wsl`.
 
-Config files such as `mise.windows.toml`, `mise/config.macos-arm64.toml` or `mise.unix.toml` then load automatically, and matching `mise.<env>.lock` lockfiles are selected. Platform environments rank below explicit `MISE_ENV` entries: `unix` < `{os}` < `{os}-{arch}` < explicit `MISE_ENV` entries. They do not change the `{{ mise_env }}` template variable or the `MISE_ENV` variable passed to subprocesses.
+Config files such as `mise.windows.toml`, `mise/config.macos-arm64.toml` or `mise.unix.toml` then load automatically, and matching `mise.<env>.lock` lockfiles are selected. Platform environments rank below explicit `MISE_ENV` entries: `unix` < `{os}` < distro family < `wsl` < `{os}-{arch}` < explicit `MISE_ENV` entries. They do not change the `{{ mise_env }}` template variable or the `MISE_ENV` variable passed to subprocesses.
 
 Set it to `false` to keep today's behavior after the default changes. See [Platform environments](https://mise.jdx.dev/configuration/environments.html#platform-environments).
 
@@ -425,7 +434,9 @@ Cargo registry to install crates from instead of crates.io.
 - Default: unset
 - Environment variable: `MISE_CARGO_REGISTRY_NAME`
 
-The name of an [alternate registry](https://doc.rust-lang.org/cargo/reference/registries.html#using-an-alternate-registry) defined in your Cargo configuration (`[registries.<name>]`), such as a private mirror. mise passes it to `cargo install` as `--registry`, and does not use its own prebuilt-binary installer while it is set.
+The name of an [alternate registry](https://doc.rust-lang.org/cargo/reference/registries.html#using-an-alternate-registry) defined in your Cargo configuration (`[registries.<name>]`), such as a private mirror. mise passes it to `cargo install` as `--registry`, and does not use its own prebuilt-binary installer while it is set. A tool's [`registry`](https://mise.jdx.dev/dev-tools/backends/cargo.html#registry) option overrides it.
+
+mise lists versions from the registry's index when it is a sparse index. For other indexes, and for a registry that requires authentication when mise finds no token, it lists them from crates.io, which suits a crates.io mirror.
 
 ### `ceiling_paths`[Permalink to ceiling\_paths](#ceiling_paths)miserc
 
@@ -499,6 +510,18 @@ Extra filename mise reads as a `.tool-versions` file.
 
 `.tool-versions` files are still read; to stop reading them, use [`override_tool_versions_filenames`](#override_tool_versions_filenames).
 
+### `deps`[Permalink to deps](#deps)
+
+#### `deps.auto`[Permalink to deps.auto](#deps.auto)
+
+Run stale `[deps]` providers that have `auto = true` before `mise run` and `mise exec`.
+
+- Type: `boolean`
+- Default: `true`
+- Environment variable: `MISE_DEPS_AUTO`
+
+Set to `false` to skip them, the same as passing `--no-deps` to every `mise run` and `mise exec`. This suits a command line you do not control, such as one inside a reusable CI step. `mise deps` still runs providers, and the [staleness warning](https://mise.jdx.dev/dev-tools/deps.html#staleness-warnings) has its own setting. See [Run providers automatically](https://mise.jdx.dev/dev-tools/deps.html#auto-install).
+
 ### `disable_backends`[Permalink to disable\_backends](#disable_backends)
 
 Backends mise ignores when resolving and installing tools, such as `asdf` or `pypi`.
@@ -507,7 +530,7 @@ Backends mise ignores when resolving and installing tools, such as `asdf` or `py
 - Default: `[]`
 - Environment variable: `MISE_DISABLE_BACKENDS` (comma-separated)
 
-Tools already installed with a disabled backend stay on disk and work again once you re-enable it. A vfox backend plugin can be disabled by its plugin name.
+Tools already installed with a disabled backend stay on disk, keep their shims, and work again once you re-enable it. A vfox backend plugin can be disabled by its plugin name.
 
 ### `disable_default_registry`[Permalink to disable\_default\_registry](#disable_default_registry)
 
@@ -886,6 +909,10 @@ How many times its own size a downloaded archive or compressed file may unpack t
 
 A small download can be built to unpack to far more data than the disk holds: 1 GiB of zeroes is under 1 KiB of bzip2. When mise unpacks a tool's archive or compressed file, it stops, and the install fails, once the output is larger than 256 MiB and more than this many times the size of the download. Tool archives rarely unpack to more than 10 times their size. A Homebrew bottle's files count at their full length, including the holes of a sparse file, and each hard link counts as a file of its own, since copying a bottle's config files or re-signing its binaries can write each name separately.
 
+The limit also holds for the archives of a vfox plugin, for conda packages and for the base image layers that `mise oci` unpacks. The packages of one conda install count together, against the limit for their combined size, and so do the layers of one image.
+
+The index of a conda channel is held to the same limit, counted over all the compressed responses of one fetch from it. The largest index of conda-forge unpacks to about 8 times its size. A part of the index that is read into memory, the shard index or a shard, may also not decompress to more than 128 MiB. This setting does not change that limit, and `0` does not lift it.
+
 Raise it for a tool that legitimately unpacks to more, such as an archive of mostly empty disk images. `0` means no limit.
 
 ### `fetch_remote_versions_cache`[Permalink to fetch\_remote\_versions\_cache](#fetch_remote_versions_cache)
@@ -974,6 +1001,8 @@ Extra GitHub Enterprise hosts that receive your GitHub token on their `/api/v3` 
 - Set in: global or system config, or `MISE_GITHUB_ENTERPRISE_HOSTS`. Ignored, with a warning, in project config. See [global-only settings](https://mise.jdx.dev/configuration/settings.html#global-only-settings).
 
 mise sends the GitHub token to `api.github.com` and `api.*.ghe.com`, and to an `/api/v3` URL only on the origin of the tool's [`api_url`](https://mise.jdx.dev/dev-tools/backends/github.html#api-url). A GitHub Enterprise Server URL that reaches mise any other way, such as an `http:` tool, an aqua package or a remote task file under `https://github.mycompany.com/api/v3/`, gets no token. List the hosts that should get one:
+
+A [skill](https://mise.jdx.dev/dev-tools/packslip-resources.html#enterprise-skills) in `[skills]` can only come from a listed host.
 
 The token is sent over `https` only, to any port of a listed host, and only on paths under `/api/v3`. mise ignores this setting in project config, since a repository could otherwise list a host of its choosing. See [GitHub Enterprise](https://mise.jdx.dev/dev-tools/github-tokens.html#github-enterprise).
 
@@ -1087,6 +1116,8 @@ Environment variable that mise exports the native GitHub OAuth token under; empt
 - Environment variable: `MISE_GITHUB_OAUTH_EXPORT_ENV`
 
 When [`github.oauth_client_id`](#github.oauth_client_id) is set and a cached or refreshable token is available, mise exports the token under this variable through `mise activate`, `mise env` and `mise exec`, so tools that read it, such as `gh`, can use it. A value set in mise's `[env]` takes precedence; a value already in your shell environment is replaced. Git credential helpers and Cargo do not read this variable. Set it to `GH_TOKEN` for gh's preferred name.
+
+mise itself uses the exported token only for the host of [`github.oauth_api_url`](#github.oauth_api_url), even under a name it reads for every host, such as `GITHUB_TOKEN`. See [native GitHub OAuth](https://mise.jdx.dev/dev-tools/github-tokens.html#native-github-oauth).
 
 #### `github.oauth_open_browser`[Permalink to github.oauth\_open\_browser](#github.oauth_open_browser)
 
@@ -1498,6 +1529,29 @@ Run the shell hook's full config check only when you change directories, not at 
 
 This cuts filesystem work on slow filesystems such as NFS. Changes to config files take effect after your next `cd`; `mise hook-env --force` runs a full check. See [Slow shell prompts](https://mise.jdx.dev/troubleshooting.html#slow-shell-prompts).
 
+### `http`[Permalink to http](#http)
+
+#### `http.credentials`[Permalink to http.credentials](#http.credentials)global only
+
+Credentials mise sends to specific hosts, from a command or a Git credential helper run at request time.
+
+- Type: `IndexMap<String, HttpCredential>`
+- Default: unset
+- Set in: global or system config. Ignored, with a warning, in project config. See [global-only settings](https://mise.jdx.dev/configuration/settings.html#global-only-settings).
+
+For a mirror or private server that needs a login on every read, such as an Artifactory or Nexus instance behind [`url_replacements`](#url_replacements) or a core tool's `mirror_url`. Each key is a host name, or `host:port` to give one port of a host its own entry, and the credential goes to that host and no other. mise looks it up for the host the request goes to, so it applies after `url_replacements`, for downloads, version lookups and the `http:` backend alike. It is tried before [netrc](#netrc), and `netrc = false` does not turn it off. Nothing is written to a file: the token exists in memory for the life of the command.
+
+Each entry takes:
+
+- `command`: a shell command, run with the default inline shell ([`unix_default_inline_shell_args`](#unix_default_inline_shell_args) or [`windows_default_inline_shell_args`](#windows_default_inline_shell_args)), that prints the secret on stdout. It receives `MISE_CREDENTIAL_HOST`, the key of the entry, and `MISE_CREDENTIAL_PROVIDER=http`. mise runs it once per host per process and keeps the result in memory.
+- `git_credentials`: ask `git credential fill` for the host, so any credential helper you already use for Git works. mise uses it when `command` is unset, or prints nothing.
+- `scheme`: `"bearer"` sends `Authorization: Bearer <secret>`, and `"basic"` sends HTTP Basic authentication. The default is `"bearer"` for `command` and `"basic"` for `git_credentials`.
+- `username`: with `scheme = "basic"` and a `command`, the user name; the command then prints only the password. Without it the command prints `user:password`.
+
+For `pypi:` tools, a `basic` credential for the index's host is also given to uv, as the user name and password of the index URL in uv's environment, so a mirror set with [`pypi.registry_url`](#pypi.registry_url) works for installs and locks. uv cannot be given a bearer token this way.
+
+A command that fails or prints nothing sends no credential, and the request goes out as it would without one. A URL that names its own `user:password` keeps it. Only a global or system config file can set `http.credentials`; a project's `mise.toml` cannot, since its commands would run on your machine. In [safe mode](https://mise.jdx.dev/security.html#safe-mode), a project tool's own request gets no credential on a host its config named, like a netrc login.
+
 ### `http_download_timeout`[Permalink to http\_download\_timeout](#http_download_timeout)
 
 Total time allowed to download one file, including retries.
@@ -1565,6 +1619,8 @@ mise settings add idiomatic_version_file_enable_tools node
 mise settings add idiomatic_version_file_enable_tools python
 ```
 
+Lists from several config files are combined, so a project can enable one more tool without repeating the ones its parent or global config enables. An empty list in a config file drops the tools from every lower-precedence file. `MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS` replaces the combined list.
+
 See [Idiomatic version files](https://mise.jdx.dev/dev-tools/versions.html#idiomatic-version-files).
 
 ### `ignored_config_paths`[Permalink to ignored\_config\_paths](#ignored_config_paths)miserc
@@ -1577,6 +1633,8 @@ Config files and directories mise does not load.
 - Set in: a [`.miserc.toml`](https://mise.jdx.dev/configuration.html#miserc) file or `MISE_IGNORED_CONFIG_PATHS`. mise reads it before config files load, so `[settings]` in `mise.toml` has no effect. See [settings read before config files](https://mise.jdx.dev/configuration/settings.html#early-initialization).
 
 Entries are paths or glob patterns, including `**`. A path without glob characters also matches everything under it. Relative paths in a `.miserc.toml` resolve from the directory that holds it, and relative paths in `MISE_IGNORED_CONFIG_PATHS` from the directory where you run mise.
+
+An entry also matches when it reaches a config through a symlink. On Linux, mise does not look anything up on a FUSE, automount, NFS or CIFS mount to follow an entry unless the config being checked is on that same mount, so an unresponsive mount cannot stall your shell. In an autofs map such as `/home`, the config also has to be under the same key. Outside that mount, such an entry matches only as written.
 
 Commands that act on every tracked config (`mise prune`, `mise ls --prunable` and the stale-version check in `mise upgrade`) honor only the environment variable and the global and system `miserc.toml` files, so a project's `.miserc.toml` cannot hide other projects' configs from them. The same applies to global and system config: a project's `.miserc.toml` cannot ignore it.
 
@@ -1732,6 +1790,18 @@ By default, a full `mise lock` removes entries for tools that the active configu
 
 It changes only which tools are kept: configured tools still refresh, and their stale versions, option variants and native dependency graphs are still removed. It applies in both [`lockfile_mode`](#lockfile_mode) values and to `mise lock --global`. A filtered command such as `mise lock node` keeps tools outside its filter anyway.
 
+### `lockfile_idiomatic_version_files`[Permalink to lockfile\_idiomatic\_version\_files](#lockfile_idiomatic_version_files)
+
+Lock tools whose version comes from an idiomatic version file.
+
+- Type: `boolean`
+- Default: `true`
+- Environment variable: `MISE_LOCKFILE_IDIOMATIC_VERSION_FILES`
+
+Tools read from [idiomatic version files](https://mise.jdx.dev/dev-tools/versions.html#idiomatic-version-files) such as `.nvmrc` or `rust-toolchain.toml` are recorded in `mise.lock` by default. Set this to `false` when the version file is the only pin you want, such as when it names an exact version and a dependency bot updates it:
+
+With `false`, mise neither writes these tools to a lockfile nor reads their entries, and [`locked`](#locked) mode does not require one. A version such as `24` or `stable` in the file then resolves as it does without a lockfile. A full `mise lock` removes existing entries while [`lockfile_auto_prune`](#lockfile_auto_prune) is on. Tools declared in `mise.toml` are locked as usual.
+
 ### `lockfile_mode`[Permalink to lockfile\_mode](#lockfile_mode)
 
 How lockfiles are written: rebuilt from the current requests, or entry by entry.
@@ -1758,6 +1828,8 @@ Platforms to resolve lockfile URLs and checksums for.
 - Environment variable: `MISE_LOCKFILE_PLATFORMS` (comma-separated)
 
 Applies to `mise lock` without `--platform` and to automatic locking during `mise install` and `mise use`. The current platform is always added. Listing only the platforms you use keeps lockfiles smaller and installs faster. An explicit `mise lock --platform` ignores this setting.
+
+In a project config or `MISE_LOCKFILE_PLATFORMS`, the list replaces the platforms in the lockfile: when mise regenerates it, entries for unlisted platforms are removed. A list set only in global or system config is a personal default: it adds its platforms to a project lockfile and keeps the ones already recorded there. It still replaces the platforms in your global lockfile.
 
 When unset, mise keeps the platforms already recorded in the lockfile, and automatic locking also adds the current platform. A new lockfile gets `linux-x64`, `linux-x64-musl`, `linux-arm64`, `linux-arm64-musl`, `macos-x64`, `macos-arm64` and `windows-x64`, plus the current platform. Write platforms as `os-arch` or `os-arch-qualifier`, such as `linux-x64-musl`.
 
@@ -1805,6 +1877,8 @@ machine artifactory.example.com
   password mytoken
 ```
 
+A `machine` can also name a port, such as `machine mirror.example.com:8443`. mise uses that entry for requests to that port, ahead of an entry for the bare host.
+
 ### `netrc_file`[Permalink to netrc\_file](#netrc_file)
 
 Path of the netrc file to use instead of `~/.netrc` (`%USERPROFILE%\_netrc` on Windows).
@@ -1814,6 +1888,47 @@ Path of the netrc file to use instead of `~/.netrc` (`%USERPROFILE%\_netrc` on W
 - Environment variable: `MISE_NETRC_FILE`
 
 An absolute path, or one that starts with `~/` for the home directory. mise ignores a relative path with a warning and uses no netrc file, since it would name a file in whichever directory mise runs in.
+
+### `nix`[Permalink to nix](#nix)
+
+#### `nix.local_builds`[Permalink to nix.local\_builds](#nix.local_builds)
+
+Build Nix flake outputs and dev shell inputs that the signed cache lacks.
+
+- Type: `boolean`
+- Default: `true`
+- Environment variable: `MISE_NIX_LOCAL_BUILDS`
+
+Requires `experimental = true`. Like Nix, `mise nix build`, `mise nix run` and `mise nix dev` install what the signed Nix cache has and build the rest locally. Builds run with no network, credentials or home directory, in Bubblewrap on Linux and under Seatbelt on macOS. Uncached fixed outputs, such as source tarballs, are downloaded over HTTPS and checked against their pinned hashes first.
+
+Set this to `false`, or pass `--no-build`, to only substitute, as Nix's `--max-jobs 0` does. Anything missing from the cache then fails and is named. Offline, mise reuses earlier local builds but cannot plan new ones, since planning needs the signed cache's metadata.
+
+#### `nix.prefer`[Permalink to nix.prefer](#nix.prefer)
+
+Prefer the experimental Nix backend for registry tools that offer it on this platform.
+
+- Type: `boolean`
+- Default: `false`
+- Environment variable: `MISE_NIX_PREFER`
+
+Requires `experimental = true`. For example, with `nix.prefer = true`, `mise use jq` selects `nix:jq` on Linux x64 and Apple Silicon macOS. Run `mise registry jq` to see the order for your platform.
+
+An explicit backend, an override or a backend pinned in `mise.lock` still takes precedence. The selected backend must provide the requested version. To use a release missing from nixpkgs, choose another backend explicitly.
+
+#### `nix.system_store`[Permalink to nix.system\_store](#nix.system_store)global only
+
+Use a /nix/store set up for you with `mise nix store setup` for flake commands, with no relocation.
+
+- Type: `boolean`
+- Default: `false`
+- Environment variable: `MISE_NIX_SYSTEM_STORE`
+- Set in: global or system config, or `MISE_NIX_SYSTEM_STORE`. Ignored, with a warning, in project config. See [global-only settings](https://mise.jdx.dev/configuration/settings.html#global-only-settings).
+
+Requires `experimental = true`. By default mise relocates Nix objects into its own private store and needs no root. With this on, once `mise nix store status` reports the store as set up for you, flake commands keep Nix inputs at their original paths in a `/nix/store` that you own and run macOS development shells there without copying or re-signing their inputs. Installed `nix:` tools (`mise install nix:<tool>`) still use mise's private store, and flake builds and runs still relocate their published outputs.
+
+`mise nix store setup` sets this after the store is set up, and `mise nix store teardown` unsets it before removing the store. If it is on but the store is not set up, mise refuses rather than falling back.
+
+Receipts are kept per store, so an offline build, app or development shell that ran from the private store needs one online run in `/nix/store` first. A mise release from before this setting rejects the `[settings]` section of a global config that holds it, so unset it before downgrading.
 
 ### `no_env`[Permalink to no\_env](#no_env)
 
@@ -2082,11 +2197,25 @@ Verify the Sigstore provenance npm publishes for an `npm:` tool's own package.
 - Default: `true`
 - Environment variable: `MISE_NPM_PROVENANCE`
 
-On by default. `mise install` fetches the attestations the public npm registry holds for the tool's package and requires the SLSA provenance among them to verify against the integrity hash the install locks. A package that publishes no provenance, or a private registry that serves none, installs as it does with this off. Provenance must come from GitHub Actions or from CI on gitlab.com; provenance built anywhere else, such as on a self-hosted GitLab, is not accepted yet, so such a package fails to install while this is on.
+On by default. `mise install` fetches the attestations the public npm registry holds for the tool's package and requires the SLSA provenance among them to verify against the integrity hash the install locks. A package that publishes no provenance, or one from another registry, installs as it does with this off; list a mirror of the public registry in [`npm.provenance_mirrors`](#npm.provenance_mirrors) to verify packages from it. Provenance must come from GitHub Actions or from CI on gitlab.com; provenance built anywhere else, such as on a self-hosted GitLab, is not accepted yet, so such a package fails to install while this is on.
 
 The first install with this on records the repository the provenance names in `mise.lock` (lockfile revision 4). Later installs of that version must show the same repository, and a package that has stopped publishing provenance is refused.
 
 Only the embedded aube package manager verifies provenance. An install through another [`npm.package_manager`](#npm.package_manager), and one of a local archive pinned only by a checksum, installs unchecked. The `provenance` category of [`paranoid`](https://mise.jdx.dev/configuration/settings.html#paranoid) turns verification on even when this is off, and makes those installs an error instead. If npm's attestation lookup fails, [`provenance_api_failures_fatal`](https://mise.jdx.dev/configuration/settings.html#provenance_api_failures_fatal) decides whether the install fails or goes on unchecked, unless `mise.lock` pins a repository. Set this to `false` to skip verification, for example behind a network that blocks Sigstore's trust roots.
+
+#### `npm.provenance_mirrors`[Permalink to npm.provenance\_mirrors](#npm.provenance_mirrors)
+
+npm registries that mirror registry.npmjs.org, attestations included, so mise verifies provenance through them.
+
+- Type: `string[]`
+- Default: `[]`
+- Environment variable: `MISE_NPM_PROVENANCE_MIRRORS` (comma-separated)
+
+[`npm.provenance`](#npm.provenance) asks only the public registry for a package's attestations, so a package that `.npmrc` routes to another registry installs unverified. List a registry here when it is a pull-through mirror of `https://registry.npmjs.org/` that also serves npm's attestations endpoint (`/-/npm/v1/attestations/<name>@<version>`), such as an Artifactory or Nexus npm remote:
+
+A package from a listed registry is verified as one from npmjs.org is: the same Sigstore checks, against the same integrity, with [`provenance_api_failures_fatal`](https://mise.jdx.dev/configuration/settings.html#provenance_api_failures_fatal) deciding what a failed lookup does. mise sends the attestation request with the TLS, proxy and credential settings `.npmrc` gives that registry. Each entry must equal the `registry` URL `.npmrc` routes the package to; a trailing `/` is ignored.
+
+A registry that is not listed is still asked when `mise.lock` pins the package's provenance repository, since that install fails without its attestations.
 
 #### `npm.shell_out`[Permalink to npm.shell\_out](#npm.shell_out)
 
@@ -2293,7 +2422,7 @@ Use cached version lists instead of fetching new ones, and go to the network onl
 - Default: `false`
 - Environment variable: `MISE_PREFER_OFFLINE`
 
-Unlike [`offline`](#offline), network requests stay possible: when nothing cached answers a request, mise fetches once, with a short timeout and no retries. The [versions host](#use_versions_host) is skipped. mise turns this on by itself for shims and for `mise activate`, `mise hook-env`, `mise env`, `mise exec`, `mise direnv`, `mise ls`, `mise current`, `mise where` and `mise which`.
+Unlike [`offline`](#offline), network requests stay possible: when nothing cached answers a request, mise fetches once, with a short timeout and no retries. The [versions host](#use_versions_host) is skipped. mise turns this on by itself for shims, for the command-not-found handler and for `mise activate`, `mise hook-env`, `mise env`, `mise exec`, `mise direnv`, `mise ls`, `mise current`, `mise where` and `mise which`.
 
 ### `prereleases`[Permalink to prereleases](#prereleases)
 
@@ -2306,6 +2435,19 @@ Include prereleases in `mise ls-remote`, `latest` and prefix matching for every 
 Same as setting the `prerelease = true` tool option on every tool. Every backend supports that option except the core `java` plugin, which selects early-access builds with `release_type = "ea"` instead. `mise ls-remote --prerelease` does this for one command.
 
 Without it, mise skips prereleases when it resolves `latest` or a prefix such as `node@24`. A version counts as a prerelease when its source flags it, as GitHub and Forgejo releases, npm and .NET do, or when it looks like one, such as `1.0.0-rc1` or `2.0.0-beta.2`. `mise ls-remote` leaves out flagged versions; backends whose source has no flag, such as cargo, gem, go, http, s3, spm, vfox and asdf, flag versions that look like prereleases. Other sources, such as aqua's `github_tag` version source, list every tag there. Draft releases are always excluded.
+
+### `prompt`[Permalink to prompt](#prompt)global only
+
+Allow mise to ask interactive questions. Set to `false` to make it fail instead.
+
+- Type: `boolean`
+- Default: `true`
+- Environment variable: `MISE_PROMPT`
+- Set in: global or system config, or `MISE_PROMPT`. Ignored, with a warning, in project config. See [global-only settings](https://mise.jdx.dev/configuration/settings.html#global-only-settings).
+
+With `prompt = false`, mise never waits for an answer, even when stdin is a terminal. A question nobody can answer is treated as declined: untrusted config fails with the usual "not trusted" error, and commands that need confirmation fail and name `--yes`. Unlike `yes`, it never approves anything on its own.
+
+Use it where a terminal is attached but nobody is watching it, such as an AI coding agent that runs every command in a PTY.
 
 ### `provenance_api_failures_fatal`[Permalink to provenance\_api\_failures\_fatal](#provenance_api_failures_fatal)
 
@@ -2735,7 +2877,7 @@ Load project config without letting it run code or change the environment, for a
 
 Use it for bots and CI jobs that process config you did not write, such as a bot that runs `mise lock --bump` on pull request branches. Project config then loads without a trust prompt.
 
-Safe mode refuses template `exec()`, `read_file()` and `get_env()`, tasks, the `postinstall`, `install_env` and spm `install_command` tool options, asdf plugin scripts, S3 requests, plugin installs, mise secrets and `mise daemons`, with an error. It skips hooks, as `--no-hooks` does, and ignores project `[env]`, `[shell_alias]`, `[settings]`, `[deps]`, lazy tools, `path:` versions, remote includes, `[bootstrap]` and `[dotfiles]`, so a repository cannot turn off verification, redirect a backend, run its dependency providers or write files into your home directory. Project templates see an empty `env`, the hosts a project `api_url` or download URL names get none of your forge tokens or netrc credentials, and a project `[tool_alias]` cannot redirect a tool global config declares. Global and system config still apply. Version resolution and `mise.lock` updates keep working for backends that query HTTP APIs, such as core tools, `aqua:`, `github:`, `pypi:` and `npm:`.
+Safe mode refuses template `exec()`, `read_file()` and `get_env()`, tasks, the `postinstall`, `install_env` and spm `install_command` tool options, asdf plugin scripts, S3 requests, plugin installs, mise secrets and `mise daemons`, with an error. It skips hooks, as `--no-hooks` does, and ignores project `[env]`, `[shell_alias]`, `[settings]` (apart from a `minimum_release_age` that lengthens the wait), tool options that shorten the wait, `[deps]`, lazy tools, `path:` versions, remote includes, `[skills]`, `[bootstrap]` and `[dotfiles]`, so a repository cannot turn off verification, redirect a backend, run its dependency providers or write files into your home directory. Project templates see an empty `env`, the hosts a project `api_url` or download URL names get none of your forge tokens or netrc credentials, and a project `[tool_alias]` cannot redirect a tool global config declares. Global and system config still apply. Version resolution and `mise.lock` updates keep working for backends that query HTTP APIs, such as core tools, `aqua:`, `github:`, `pypi:` and `npm:`.
 
 See [Safe mode](https://mise.jdx.dev/security.html#safe-mode) for the complete lists and what safe mode does not protect against.
 
@@ -2885,6 +3027,34 @@ By default, running a shim in a directory where no config file selects a version
 
 This applies only to a tool that no config file mentions. A tool a config does select, whose version is missing or lacks the executable, still fails, so a pinned version is never swapped for another. That includes a command named like a configured tool, such as a pinned `npm` whose version is not installed: Node's bundled `npm` is not substituted. The fallback covers the shims `mise reshim` creates on Unix; Windows `.exe` shims, which dispatch through `mise x`, still fail with the one-line error. Running a version nobody chose can differ from the one a project expects, which is why this is off by default.
 
+#### `shims.untrusted_config`[Permalink to shims.untrusted\_config](#shims.untrusted_config)global only
+
+What a shim does when it cannot load a config because it is not trusted: `error` or `skip`.
+
+- Type: `string`
+- Default: `"error"`
+- Environment variable: `MISE_SHIMS_UNTRUSTED_CONFIG`
+- Set in: global or system config, or `MISE_SHIMS_UNTRUSTED_CONFIG`. Ignored, with a warning, in project config. See [global-only settings](https://mise.jdx.dev/configuration/settings.html#global-only-settings).
+- Choices:
+  - `error`: fail with the untrusted-config error
+  - `skip`: warn, leave the config out and run the tool
+
+By default, a shim fails in a directory with an untrusted config when it cannot ask you to trust it, such as when an editor or a coding agent starts the tool. With `skip`, the shim warns on stderr, leaves the untrusted config out and runs with the rest of your config, such as global config:
+
+Nothing in a skipped file applies, including its tool versions and `[env]`, so the shim may run a different version than the project asks for. A tool that only a skipped file selects is not found. When the shim can prompt, it still asks first. The setting never trusts anything, and it is read only from global and system config and the environment. See [Shims in untrusted projects](https://mise.jdx.dev/dev-tools/shims.html#untrusted-config).
+
+#### `shims.wrapper_cache`[Permalink to shims.wrapper\_cache](#shims.wrapper_cache)
+
+Let a command wrapper in an activated shell run again without loading the config.
+
+- Type: `boolean`
+- Default: `true`
+- Environment variable: `MISE_SHIMS_WRAPPER_CACHE`
+
+A [command wrapper](https://mise.jdx.dev/dev-tools/shims.html#command-wrappers) such as `cargo` running `mbx` loads the config and resolves every tool each time it is called. In a shell with `mise activate` the prompt has already done that work, so mise remembers what the wrapper ran and runs it again directly while the shell's environment still matches the config. Set this to `false` to have every call load the config:
+
+See [Wrappers in an activated shell](https://mise.jdx.dev/dev-tools/shims.html#wrappers-in-an-activated-shell) for when a call is remembered. Not used on Windows.
+
 ### `shims_dir`[Permalink to shims\_dir](#shims_dir)global only
 
 Directory where mise writes user shims.
@@ -2916,6 +3086,16 @@ Link the active tools' agent skills into the project after `mise install`, `mise
 
 mise runs the equivalent of `mise skills sync` after every install, after `mise use` changes a version, and after `mise upgrade`, so the links under [`skills.dir`](#skills.dir) point at the versions active in the project. Only projects with a mise config get links, and nothing is written outside a project root, except that global tools link into `skills.dir` under your home directory. A project's directory gets the tools its own config files declare and the tools `MISE_<TOOL>_VERSION` selects, but not the ones only the global config declares. When the project and home share one `skills.dir`, every active tool links there. mise touches only links it made, and removes stale ones only when [`skills.prune`](#skills.prune) is on. See [Keep project links up to date](https://mise.jdx.dev/dev-tools/packslip-resources.html#keep-project-links-up-to-date).
 
+#### `skills.builtin`[Permalink to skills.builtin](#skills.builtin)
+
+Offer mise's own agent skill, which holds this version's documentation and tells an agent how to read and change config and tasks.
+
+- Type: `boolean`
+- Default: `true`
+- Environment variable: `MISE_SKILLS_BUILTIN`
+
+mise carries a skill named `mise` for the version that is running. `mise skills ls` lists it, and `mise skills sync --global` and `mise skills sync --dir <DIR>` link it; a plain `mise skills sync` leaves it to the home directory, like the skills of global tools. Turn this off to leave it out of all three. A skill named `mise` that `[skills]` declares or an active tool ships is used instead of the built-in one. See [The mise skill](https://mise.jdx.dev/agents.html#mise-skill).
+
 #### `skills.dir`[Permalink to skills.dir](#skills.dir)
 
 Where `mise skills sync` links skills: a path under the project root, or under the home directory with `--global`.
@@ -2926,17 +3106,43 @@ Where `mise skills sync` links skills: a path under the project root, or under t
 
 Set it to the directory the agents you use read, such as `.claude/skills`. An absolute path is used as written, a leading `~` means the home directory, and `--dir` overrides it for one run.
 
-Left unset, mise uses `.agents/skills` if it exists, then `.claude/skills` if it exists. When neither exists it creates `.agents/skills` and a `.claude/skills` symlink to it, so agents that read either path find the skills. See [Choose a skill directory](https://mise.jdx.dev/dev-tools/packslip-resources.html#choose-a-skill-directory).
+To link into more than one directory, use [`skills.dirs`](#skills.dirs).
+
+With both unset, mise uses `.agents/skills` if it exists, then `.claude/skills` if it exists. When neither exists it creates `.agents/skills` and a `.claude/skills` symlink to it, so agents that read either path find the skills. See [Choose a skill directory](https://mise.jdx.dev/dev-tools/packslip-resources.html#choose-a-skill-directory).
+
+#### `skills.dirs`[Permalink to skills.dirs](#skills.dirs)
+
+Several directories for `mise skills sync` to link skills into, in place of `skills.dir`.
+
+- Type: `path[]`
+- Default: unset
+- Environment variable: `MISE_SKILLS_DIRS` (separated by `:` ( `;` on Windows))
+
+Use it when your team's agents read different directories. Each is a path under the project root, or under the home directory with `--global` unless [`skills.global_dirs`](#skills.global_dirs) is set. An absolute path is used as written, a leading `~` means the home directory, and `--dir` overrides the list for one run.
+
+Each directory gets the same links, with its own record of them, and [`skills.prune`](#skills.prune) applies to each. A directory you take off the list keeps the links it has. When set, `skills.dirs` is used instead of [`skills.dir`](#skills.dir). The environment variable is a path list, separated like `PATH`.
 
 #### `skills.fetch`[Permalink to skills.fetch](#skills.fetch)
 
-Fetch the agent skills a tool's packslip declares when installing it.
+Fetch the agent skills a tool's packslip or `[skills]` declares.
 
 - Type: `boolean`
 - Default: `true`
 - Environment variable: `MISE_SKILLS_FETCH`
 
-mise fetches them at install time, so each installed version carries its own copy. Turning this off skips fetching from then on; it does not delete skills already fetched or existing links. See [Skills](https://mise.jdx.dev/dev-tools/packslip-resources.html#skills).
+mise fetches a tool's skills at install time, so each installed version carries its own copy, and `mise install` fetches the ones [`[skills]`](https://mise.jdx.dev/dev-tools/packslip-resources.html#declared-skills) declares. Turning this off skips fetching from then on; it does not delete skills already fetched or existing links. See [Skills](https://mise.jdx.dev/dev-tools/packslip-resources.html#skills).
+
+#### `skills.global_dirs`[Permalink to skills.global\_dirs](#skills.global_dirs)
+
+The directories under your home directory for global skills, where they differ from a project's.
+
+- Type: `path[]`
+- Default: unset
+- Environment variable: `MISE_SKILLS_GLOBAL_DIRS` (separated by `:` ( `;` on Windows))
+
+Used by `mise skills sync --global` and by the automatic sync of global skills, in place of [`skills.dirs`](#skills.dirs) and [`skills.dir`](#skills.dir). Some agents read a different directory under home than under a project:
+
+A relative path is under the home directory, and an absolute one is used as written. The environment variable is a path list, separated like `PATH`.
 
 #### `skills.prune`[Permalink to skills.prune](#skills.prune)
 
@@ -2946,7 +3152,7 @@ Remove links mise made for skills that are no longer active, on every `mise skil
 - Default: `false`
 - Environment variable: `MISE_SKILLS_PRUNE`
 
-Without it, `mise skills sync` keeps those links unless you pass `--prune`. With it, every sync prunes, including the automatic syncs from [`skills.auto_sync`](#skills.auto_sync). mise removes only links it made, which point into its installs directory.
+Without it, `mise skills sync` keeps those links unless you pass `--prune`. With it, every sync prunes, including the automatic syncs from [`skills.auto_sync`](#skills.auto_sync). mise removes only links it made, which point into its installs or skills directory.
 
 ### `slsa`[Permalink to slsa](#slsa)
 
@@ -3013,6 +3219,16 @@ Install `spm:` tools only from prebuilt artifact bundles, and fail instead of bu
 A tool with the `artifactbundle = false` option, or a version that selects a Git revision, then fails to install. See [`artifactbundle`](https://mise.jdx.dev/dev-tools/backends/spm.html#artifactbundle).
 
 ### `status`[Permalink to status](#status)
+
+#### `status.deps_stale_reminder`[Permalink to status.deps\_stale\_reminder](#status.deps_stale_reminder)
+
+How often an activated shell repeats the stale `[deps]` warning until the provider is up to date.
+
+- Type: `duration` (for example `30s`, `10m`, `1h` or `7d`)
+- Default: `"0s"`
+- Environment variable: `MISE_STATUS_DEPS_STALE_REMINDER`
+
+By default the warning is shown when you enter the directory and once for each change to a provider's `sources`. A positive value such as `1h` also repeats it at the first prompt after that much time, for as long as a provider is stale; `0s` never repeats it. It has no effect when [`status.show_deps_stale`](#status.show_deps_stale) is `false`. See [Staleness warnings](https://mise.jdx.dev/dev-tools/deps.html#staleness-warnings).
 
 #### `status.missing_tools`[Permalink to status.missing\_tools](#status.missing_tools)
 
@@ -3179,6 +3395,31 @@ What mise does with `dnf:` packages on an image-based Fedora host such as Silver
 
 On a host booted from an ostree image, `/usr` is read-only and `dnf install` fails. Packages are layered with `rpm-ostree install` instead and take effect on the next boot. Layering is discouraged on these systems, so mise does it only when you opt in. See [Fedora Atomic hosts](https://mise.jdx.dev/bootstrap/packages/dnf.html#fedora-atomic-hosts).
 
+#### `system_packages.pacman_full_upgrade`[Permalink to system\_packages.pacman\_full\_upgrade](#system_packages.pacman_full_upgrade)
+
+Upgrade the whole system with `pacman -Syu` wherever `[bootstrap.packages]` would refresh the pacman databases.
+
+- Type: `boolean`
+- Default: `false`
+- Environment variable: `MISE_SYSTEM_PACKAGES_PACMAN_FULL_UPGRADE`
+
+Arch does not support [partial upgrades](https://wiki.archlinux.org/title/System_maintenance#Partial_upgrades_are_unsupported): a package installed after `pacman -Sy` can need newer libraries than the ones on the system. With this setting, `pacman:` and `aur:` packages run `pacman -Syu --noconfirm` instead, on `apply --update`, on `upgrade`, and when the databases are missing:
+
+See [Full system upgrades](https://mise.jdx.dev/bootstrap/packages/pacman.html#full-upgrade).
+
+#### `system_packages.pacman_keep_files`[Permalink to system\_packages.pacman\_keep\_files](#system_packages.pacman_keep_files)global only
+
+Files of package names that `bootstrap packages prune` keeps for `pacman` and `aur`.
+
+- Type: `path[]`
+- Default: `[]`
+- Environment variable: `MISE_SYSTEM_PACKAGES_PACMAN_KEEP_FILES` (separated by `:` ( `;` on Windows))
+- Set in: global or system config, or `MISE_SYSTEM_PACKAGES_PACMAN_KEEP_FILES`. Ignored, with a warning, in project config. See [global-only settings](https://mise.jdx.dev/configuration/settings.html#global-only-settings).
+
+[`mise bootstrap packages prune`](https://mise.jdx.dev/cli/bootstrap/packages/prune.html) with `--manager pacman` or `--manager aur` treats the packages listed in these files as declared, along with their dependencies. Use it for a distribution that ships its own package list, such as Omarchy:
+
+Each line holds a package or group name, and `#` starts a comment. Paths are absolute or start with `~/`. Set this in a global config: a value in a project config is ignored. Prune fails if a file cannot be read. See [Prune](https://mise.jdx.dev/bootstrap/packages/pacman.html#prune).
+
 #### `system_packages.prefer`[Permalink to system\_packages.prefer](#system_packages.prefer)
 
 Package managers, in order, that an unprefixed `[bootstrap.packages]` key may use.
@@ -3323,7 +3564,7 @@ Remove task artifact cache entries that have not been used for this long.
 - Default: unset
 - Environment variable: `MISE_TASK_CACHE_MAX_AGE`
 
-mise enforces it after storing a new entry, and treats an older entry as a miss. Unset or `0s` keeps entries regardless of age. It is separate from [`cache_prune_age`](https://mise.jdx.dev/configuration/settings.html#cache_prune_age).
+mise enforces it after storing a new entry, treats an older entry as a miss, and `mise cache prune` applies it to the task cache. Unset or `0s` leaves the task cache to [`cache_prune_age`](https://mise.jdx.dev/configuration/settings.html#cache_prune_age), which prunes it by the same last use.
 
 #### `task.cache_max_size`[Permalink to task.cache\_max\_size](#task.cache_max_size)experimental
 
@@ -3722,7 +3963,9 @@ URL patterns and replacements that mise's HTTP client applies before sending a r
 - Default: unset
 - Environment variable: `MISE_URL_REPLACEMENTS` (a JSON object)
 
-A plain key matches anywhere in the URL, and every occurrence is replaced. A key that starts with `regex:` is a Rust regular expression, and its first match is replaced. Rules apply in order, and the first one that changes the URL wins. `MISE_URL_REPLACEMENTS` takes the rules as a JSON object.
+A plain key matches anywhere in the URL, and every occurrence is replaced. A key that starts with `regex:` is a Rust regular expression, and its first match is replaced. Rules apply in order, and the first one that changes the URL wins.
+
+Rules from several config files are combined. A higher-precedence file's rules apply first, and its value wins for a key that another file also sets. `MISE_URL_REPLACEMENTS` takes the rules as a JSON object and replaces the combined rules.
 
 Rerouting `api.github.com`, or a repository's release and attestation API paths, also stops mise from using [mise-versions](#use_versions_host) for that GitHub metadata, so it all comes from the replacement. Rerouting only release downloads does not. See [URL replacements](https://mise.jdx.dev/url-replacements.html).
 
@@ -3748,11 +3991,13 @@ Get version lists, public GitHub release metadata and attestations from mise-ver
 
 When a command resolves several tools, such as `mise outdated` or `mise upgrade`, mise reads one index of every tool's newest versions instead of each tool's version list, and keeps it as long as a version list ([`fetch_remote_versions_cache`](#fetch_remote_versions_cache)). A request the index cannot answer exactly reads that tool's list as before.
 
-When the host does not list a registry tool's versions, mise lists them from the tool's own source. GitHub release data, tags, repository contents and attestations for public repositories come from the host first. When the host errors (a timeout, a lost connection, or a `429` or `5xx` response), mise asks `api.github.com` for the same data instead, with your GitHub token if one is set. If GitHub fails too, release data and tag lists fall back to a copy mise cached earlier when it has one; otherwise the error names both failures. Anything the host answers is trusted, including a `404` for a missing release, tag or repository and an empty list, so those never reach GitHub's anonymous rate limit. Paranoid mode also asks GitHub when the host can't settle an attestation answer. Otherwise mise asks GitHub directly only for a repository the host does not know, which may be private, and only with GitHub credentials. Private repositories, GitHub Enterprise, custom GitHub API URLs, and installs with this setting off need normal [GitHub authentication](https://mise.jdx.dev/dev-tools/github-tokens.html) to stay within GitHub's rate limits.
+When the host does not list a registry tool's versions, mise lists them from the tool's own source. GitHub release data, tags, repository contents and attestations for public repositories come from the host first. A request to the host that times out, loses the connection or gets a `5xx` response is retried once, or not at all with [`http_retries`](#http_retries) set to `0`. When the host still errors (a timeout, a lost connection, or a `429` or `5xx` response), mise asks `api.github.com` for the same data instead, with your GitHub token if one is set. If GitHub fails too, release data and tag lists fall back to a copy mise cached earlier when it has one; otherwise the error names both failures. Anything the host answers is trusted, including a `404` for a missing release, tag or repository and an empty list, so those never reach GitHub's anonymous rate limit. Paranoid mode also asks GitHub when the host can't settle an attestation answer. Otherwise mise asks GitHub directly only for a repository the host does not know, which may be private, and only with GitHub credentials. Private repositories, GitHub Enterprise, custom GitHub API URLs, and installs with this setting off need normal [GitHub authentication](https://mise.jdx.dev/dev-tools/github-tokens.html) to stay within GitHub's rate limits.
 
 Every backend's list may come from the host, including `npm:`, `pipx:`, `cargo:`, `gem:` and `go:` tools, when the tool is a registry tool on its registry backend. The host is skipped for a tool whose source you have redirected, because its list describes the public one: an npm registry from `.npmrc` or `NPM_CONFIG_REGISTRY` (or any registry under `npm.shell_out`), [`pypi.registry_url`](#pypi.registry_url), [`cargo.registry_name`](#cargo.registry_name), a `GOPROXY`, `GOPRIVATE` or `GONOPROXY` other than the default, a gem source or a primary `gem sources` entry other than rubygems.org, [`dotnet.registry_url`](#dotnet.registry_url), an `AWS_ENDPOINT_URL` for S3, or a local tool option that changes the listing. `conda:` tools always list from their channel, since which versions exist depends on the platform. The host's list can trail a brand-new release, which the default [`minimum_release_age`](#minimum_release_age) hides anyway. Set this to `false` to list straight from the source.
 
 When [`url_replacements`](#url_replacements) reroutes `api.github.com`, or a repository's release or attestation API paths, mise does not use this host for that GitHub metadata; the replacement is the only source, because this host describes only github.com. Rules that reroute only release downloads do not change this, and version lists for registry tools still come from this host.
+
+With [`verify_installs`](#verify_installs), `mise lock` also asks the host for the list of entries in a platform's release artifact, to record its `tree` digest without downloading it. It sends the artifact's sha256 and URL, and only for an `https` URL on github.com, gitlab.com, codeberg.org, code.forgejo.org, or a host the aqua registry downloads from, with no login or headers of its own (a GitHub token does not count), and not for a repository in [`versions_host_exclude`](#versions_host_exclude). A GitLab or Forgejo release link on another host is listed only when that host is one of those. A self-hosted GitLab or Forgejo is not.
 
 Every request to the host sends the mise version and invoking shell in the User-Agent. When mise runs in CI, these requests also send an `x-mise-ci: true` header and end the User-Agent with `ci`, for example `mise/2026.10.10 linux-x64 (2026-10-11) bash ci`.
 
@@ -3782,6 +4027,22 @@ Show extra output, such as installation logs, and set the log level to debug; sa
 - Default: `false`
 - Environment variable: `MISE_VERBOSE`
 
+### `verify_installs`[Permalink to verify\_installs](#verify_installs)experimental
+
+Record a digest of each installed tool's files in `mise.lock` and check installed tools against it.
+
+- Type: `boolean`
+- Default: `false`
+- Environment variable: `MISE_VERIFY_INSTALLS`
+
+With this on, `mise install` and `mise lock` record a `tree` digest next to each platform's `checksum` in `mise.lock`: a hash of every file, executable bit and symlink the install unpacks, taken before any `postinstall` hook runs. `mise lock` records it for each platform, so a Linux CI job gets a digest even when nobody installs the tool on Linux: from the list of the artifact's entries that mise-versions has for a public artifact (marked `tree_source = "mise-versions"` until an install without `--locked` confirms it), or else by downloading and unpacking the artifact. The deprecated `lockfile_mode = "merge"` records only the platform installed on.
+
+`mise install` then hashes each tool that is already installed and compares it with that digest. A tool whose files differ is reinstalled from its checksum-verified download, with a warning. This is meant for CI jobs that restore the installs directory from a cache: a cache entry that was changed, by accident or on purpose, is replaced instead of run.
+
+`mise install --verify` does the same for one run.
+
+Only tools whose install just unpacks a release artifact are covered: the `github` backend so far. Tools of other backends and tools with a `postinstall` hook are reported as not verified. Windows entries get a digest of their own, which an install on Windows and `mise lock` elsewhere agree on; `mise lock` on Windows records only those. See [Verifying installed tools](https://mise.jdx.dev/dev-tools/mise-lock.html#verifying-installed-tools).
+
 ### `versions_host_exclude`[Permalink to versions\_host\_exclude](#versions_host_exclude)
 
 GitHub repositories that never use mise-versions, such as `my-org/*`.
@@ -3792,7 +4053,7 @@ GitHub repositories that never use mise-versions, such as `my-org/*`.
 
 Glob patterns matched against `owner/repo`, case-insensitively. A repository that matches is looked up on GitHub directly, with your GitHub token, so mise-versions never sees its name: use this for internal or private repositories while keeping [`use_versions_host`](#use_versions_host) on for everything else.
 
-Covers release, tag, contents and attestation lookups of the `github:` backend and mise's own releases. A listing already cached while the repository was not excluded is not reused.
+Covers release, tag, contents and attestation lookups of the `github:` backend, the archive lists [`verify_installs`](#verify_installs) asks for (wherever the tool's artifacts are downloaded from), and mise's own releases. A listing already cached while the repository was not excluded is not reused.
 
 ### `windows_default_file_shell_args`[Permalink to windows\_default\_file\_shell\_args](#windows_default_file_shell_args)global only
 

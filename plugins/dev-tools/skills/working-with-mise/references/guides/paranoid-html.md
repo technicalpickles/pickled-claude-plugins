@@ -68,6 +68,7 @@ The `config` category changes the [normal trust rules](https://mise.jdx.dev/secu
 - Trusting `mise.toml` does not trust a script one of its tasks names with [`file`](https://mise.jdx.dev/tasks/toml-tasks.html) either. The task still runs when you run it, but shell completion leaves out the commands in the script's `#USAGE` spec, such as `complete run=` and `mount`, until you run `mise trust <script>`, and again after every edit.
 - `mise run`, `mise install`, `mise exec`, `mise watch` and the `mise daemons` start, restart and register commands do not trust the config they load.
 - CI does not make config trusted, and `--yes`, `MISE_YES=1` and `CI` do not answer the trust prompt. In a terminal, mise still asks: a command you type there does not [trust the project for you](https://mise.jdx.dev/security.html#typed-in-a-terminal).
+- A [`[skills]`](https://mise.jdx.dev/dev-tools/packslip-resources.html#declared-skills) entry must set `ref` to a full commit SHA, so that the trusted file names the content.
 - Trust is not shared between git worktrees.
 - Trusting a monorepo root trusts only that file. Trust each subproject's config separately.
 
@@ -88,6 +89,22 @@ These stay trusted by path, without a hash, so editing them needs no new approva
 - global and system config, which is where you turn paranoid mode on
 
 If [safe mode](https://mise.jdx.dev/security.html#safe-mode) is also on, it takes precedence: project config loads without a trust prompt because it cannot run code, and nothing is marked trusted. Env files that mise finds by searching do not load in safe mode even when approved, and one that you name by absolute path still needs approval with `env_files` on.
+
+### Coding agents [​](#coding-agents)
+
+Without the `config` category, trust is bound to the file's path. A sandbox around a coding agent usually leaves your workspace writable, so the agent can edit a `mise.toml` you already trusted, for example to add a `[hooks]` `enter` command. After the session, `cd` into the project makes [`mise activate`](https://mise.jdx.dev/cli/activate.html) run that hook as you, outside the sandbox, even though you never ran a task.
+
+If you run coding agents in projects you have trusted, turn on the `config` category in global config. `add` keeps categories you listed in an array or set to `true`:
+
+sh
+
+```
+mise settings add paranoid config
+```
+
+If `paranoid` is a single name such as `"plugins"`, `add` replaces it, so write the full list instead, for example `mise settings paranoid=config,plugins`. If `MISE_PARANOID` is set in your environment, it overrides the global setting rather than adding to it, so list every category you want there too: `MISE_PARANOID=config,plugins`.
+
+A project covered by [`trusted_config_paths`](https://mise.jdx.dev/configuration/settings.html#trusted_config_paths) stays trusted by path even with `config` on, so remove every entry that covers it first. With that done, the edit makes the file untrusted, and `mise hook-env` and `mise run` refuse to load it until you read it and run `mise trust`. Keep `[tools]`-only edits in mind: they need the same re-approval, because trust is bound to the whole file. Making the agent's sandbox read-only for `mise.toml` and `mise.local.toml` is a complementary control.
 
 ### Remote includes [​](#remote-includes)
 
@@ -125,7 +142,7 @@ To load a file without approving each change, put it under [`trusted_config_path
 
 Without paranoid mode, installing a community plugin by short name asks for confirmation. With the `plugins` category on, mise refuses instead. Unlike config trust, `--yes`, `MISE_YES=1`, CI and `--force` still allow the install.
 
-A short name counts as trusted when its URL matches an asdf or vfox plugin in mise's registry, or when the plugin is in the `mise-plugins` GitHub organization. To install any other plugin, give its full Git URL to `mise plugins install`, or list it in `[plugins]` and run `mise install`. Naming the URL is your decision to trust that source:
+A short name counts as trusted when its URL matches an asdf or vfox plugin in mise's registry, or when the plugin is in the `mise-plugins` GitHub organization. The registry lists only asdf plugins hosted under `jdx` or `mise-plugins`, so a third-party asdf plugin is never trusted this way. To install any other plugin, give its full Git URL to `mise plugins install`, or list it in `[plugins]` and run `mise install`. Naming the URL is your decision to trust that source:
 
 sh
 
@@ -148,7 +165,7 @@ mise asks [mise-versions](https://mise.jdx.dev/configuration/settings.html#use_v
 
 The `provenance` category confirms a "none" answer with GitHub before it skips verification. This costs one GitHub API request per artifact without attestations.
 
-Neither mode accepts "none" for a release the mise registry says must have attestations: a `github:` backend, or an `aqua:` backend whose recipe declares them, at or after the backend's [`attestations_since`](https://mise.jdx.dev/contributing/registry.html#required-attestations) version. There a missing attestation fails the install and `mise lock`. A release named by numbers alone (`v0.72`) is compared by those numbers; a channel or ref such as `nightly` is not compared and stays unaffected.
+Neither mode accepts "none" for a release the mise registry says must have attestations: a `github:` backend, or an `aqua:` backend whose recipe declares them, at or after the backend's [`attestations_since`](https://mise.jdx.dev/contributing/registry.html#required-attestations) version. A `github:` tool can ask for the same with its own [`attestations_since`](https://mise.jdx.dev/dev-tools/backends/github.html#attestations-since) option. There a missing attestation fails the install and `mise lock`. A release named by numbers alone (`v0.72`) is compared by those numbers; a channel or ref such as `nightly` is not compared and stays unaffected.
 
 In either mode, when mise-versions fails to answer (a timeout, a lost connection, or a `429` or `5xx` response), mise asks GitHub's attestation API instead and verifies what GitHub returns the same way. [`provenance_api_failures_fatal`](https://mise.jdx.dev/configuration/settings.html#provenance_api_failures_fatal) then decides what happens if GitHub fails too.
 

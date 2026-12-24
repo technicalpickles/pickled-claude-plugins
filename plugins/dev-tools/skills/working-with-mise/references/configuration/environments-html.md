@@ -54,7 +54,7 @@ toml
 env = ["development"]
 ```
 
-Use `.miserc.local.toml` (not committed) for a personal choice, and `~/.config/mise/miserc.local.toml` for one machine. An environment a project `.miserc.toml` selects loads the project's files, not `~/.config/mise/config.<env>.toml`; select it with `-E`, `MISE_ENV` or `~/.config/mise/miserc.toml` to load that one too. See [`.miserc.toml`](https://mise.jdx.dev/configuration.html#miserc) for every location and how the files combine.
+Use `.miserc.local.toml` (not committed) for a personal choice, and `~/.config/mise/miserc.local.toml` for one machine. An environment a project `.miserc.toml` selects loads `~/.config/mise/config.<env>.toml` as well as the project's files. See [`.miserc.toml`](https://mise.jdx.dev/configuration.html#miserc) for every location and how the files combine.
 
 ### Name sets of environments [​](#env-sets)
 
@@ -149,6 +149,8 @@ mise/conf.d/tools.development.toml        # MISE_ENV=development
 mise/conf.d/tools.development.local.toml  # MISE_ENV=development, usually gitignored
 ```
 
+Each kind takes the same place as the directory's other files of that kind, so `tools.local.toml` loads with `config.local.toml`: it overrides `tools.toml`, `config.toml`, and `tools.development.toml`, but not `tools.development.local.toml`. Without `env_conf_d`, every fragment loads in alphabetical order before the directory's own config, so `tools.toml` overrides `tools.local.toml`.
+
 Because this setting controls config discovery, set it in `miserc.toml` or the environment; in `mise.toml` it is too late. To keep the old behavior without the deprecation warning during the migration, set `env_conf_d = false` explicitly. A project's `.miserc.toml` decides it for project directories only: fragments in `~/.config/mise/conf.d` and `/etc/mise/conf.d` follow `MISE_ENV_CONF_D` and the global and system `miserc.toml` files.
 
 ## Platform environments [​](#platform-environments)
@@ -159,17 +161,33 @@ With the [`auto_env`](https://mise.jdx.dev/configuration/settings.html#auto_env)
 | --- | --- |
 | `{os_family}` | `unix` (not defined on Windows; use `windows`) |
 | `{os}` | `linux`, `macos`, `windows` |
+| `{distro}` | `alpine`, `arch`, `debian`, `fedora`, `suse` on Linux |
+| `wsl` | inside a WSL distribution |
 | `{os}-{arch}` | such as `linux-x64`, `macos-arm64`, or `windows-x64` |
 
 Architectures use mise's names: `x86_64` becomes `x64` and `aarch64` becomes `arm64`.
 
+The distro family is the first of `ID` and the `ID_LIKE` entries in `/etc/os-release` that is in the table, so Ubuntu and Linux Mint are `debian`, Manjaro is `arch`, and Rocky Linux is `fedora`. `ubuntu` counts as `debian`, `rhel` and `centos` as `fedora`, and `opensuse` as `suse`. A distro that names none of them, such as NixOS, gets no distro environment. There is at most one.
+
+WSL is detected from what WSL adds to a distribution (`/run/WSL` or the `WSLInterop` entry in `binfmt_misc`), so a container running on a WSL kernel, as with Docker Desktop, does not count. Without `/run/WSL`, a filesystem marked as a Docker or Podman container (`/.dockerenv` or `/run/.containerenv`) is never WSL.
+
+These names describe the machine mise runs on. For [remote bootstrap](https://mise.jdx.dev/bootstrap/remote.html) mise on the target host detects them, under the `auto_env` setting in effect there.
+
 Files such as `mise.windows.toml`, `mise.macos-arm64.toml`, and `mise.unix.toml` then load automatically, in every config location and with their `.local.toml` variants, and mise selects matching lockfiles such as `mise.windows.lock`.
 
-Platform environments have lower precedence than environments you select. From lowest to highest: `unix`, `{os}`, `{os}-{arch}`, then your `-E` or `MISE_ENV` entries. As with several selected environments, this order applies among files of the same kind, so `mise.linux.local.toml` still overrides `mise.ci.toml`. They affect only config file discovery and lockfile selection, so `{{ mise_env }}` and the `MISE_ENV` variable passed to tasks list only the environments you selected.
+Platform environments have lower precedence than environments you select. From lowest to highest: `unix`, `{os}`, `{distro}`, `wsl`, `{os}-{arch}`, then your `-E` or `MISE_ENV` entries. A tool set in both `config.debian.toml` and `config.wsl.toml` therefore takes the WSL value, and `config.linux-x64.toml` overrides both. As with several selected environments, this order applies among files of the same kind, so `mise.linux.local.toml` still overrides `mise.ci.toml`. They affect config file discovery, lockfile selection, and [`env` conditions on bootstrap packages](https://mise.jdx.dev/bootstrap/packages/#by-config-environment). `{{ mise_env }}` and the `MISE_ENV` variable passed to tasks list only the environments you selected.
+
+As with any environment, tools declared in `mise.debian.toml` are locked in `mise.debian.lock`, which Debian-family machines select automatically (as does any machine where you select `debian` with `MISE_ENV` or `-E`). Tools in `mise.toml` stay in `mise.lock`, shared by every machine.
 
 ### Rollout [​](#rollout)
 
-`auto_env` is off by default. mise 2027.6.0 turns it on by default, and from 2026.12.0 until then mise warns when it finds a platform config file that the new default would load. To choose now, set it in `.miserc.toml`:
+`auto_env` is off by default. mise 2027.6.0 turns it on by default, and from 2026.12.0 until then mise warns when it finds a platform config file that the new default would load.
+
+Names you may already use
+
+If you select an environment called `alpine`, `arch`, `debian`, `fedora`, `suse` or `wsl` yourself, for example as a machine role, its files load on every matching machine once `auto_env` is on, whether or not `MISE_ENV` names it. The same goes for a [bootstrap package](https://mise.jdx.dev/bootstrap/packages/#by-config-environment) limited with `env = "debian"`, which then applies on those machines. The distro and `wsl` names are newer than `unix`, `{os}` and `{os}-{arch}`: if you had already set `auto_env = true`, they take effect when you upgrade, without a warning. Rename files that are meant for a role rather than the platform.
+
+To choose now, set it in `.miserc.toml`:
 
 .miserc.toml
 

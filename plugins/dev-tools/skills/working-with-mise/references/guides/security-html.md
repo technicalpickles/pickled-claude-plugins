@@ -17,6 +17,7 @@ Each mise security control covers one stage, from loading a project's config to 
 ## Threat model [​](#threat-model)
 
 - **Project configuration.** mise assumes you or your administrator control global and system config. [Configuration trust](#configuration-trust) limits what project config can do without your approval. Treat trusting a project as trusting its code: trusted config can run commands as you. Some commands [imply trust](#implicit-trust), and CI trusts project config by default. Use [safe mode](#safe-mode) when automation only needs to read project config you have not reviewed.
+- **Edits to a trusted project.** Default trust is bound to the config's path, not its content, so a later edit to a trusted `mise.toml` stays trusted. That includes an edit made by a sandboxed coding agent that can write to your workspace: the next `cd` into the project runs its new `[hooks]` or `[env]` commands through `mise activate`, outside the sandbox. If you run coding agents in projects you have trusted, turn on [`paranoid = ["config"]`](https://mise.jdx.dev/paranoid.html#coding-agents) so an edit needs your approval again. A project covered by `trusted_config_paths` stays trusted by path even with this setting, so remove every entry that covers it first.
 - **Tools and plugins.** Choose tools, packages, and asdf or vfox plugins from sources you trust. Plugins and install scripts can run with your permissions during installation, before you ever run the tool. [Download verification](#download-verification) checks the artifact against the evidence available from the backend and upstream publisher. It does not tell you whether that publisher or its software is safe.
 - **Running commands.** mise runs as your user. Optional [sandboxing](https://mise.jdx.dev/sandboxing.html) limits supported operations of the commands you run with it. It does not sandbox mise while it evaluates config, installs tools, or runs hooks. Run untrusted projects or tools in an isolated environment without access to your usual files or credentials.
 - **Resource exhaustion.** Input that mise reads before you trust it, or that comes from the network, must not make mise hang, crash, or use unbounded memory, disk or CPU. A report that such input does is a security bug. This covers:
@@ -46,7 +47,7 @@ Anything else needs trust, including tool option tables, `[env]`, `[hooks]`, `[s
 - A project's [`mise.lock`](https://mise.jdx.dev/dev-tools/mise-lock.html) is read with its config. Until that config is trusted, the lockfile only pins versions and checksums: mise ignores an entry that locks a tool to a backend other than the one its tool key or the registry selects, that adds options, or that locks a `ref:` or `rev:` version, and downloads from where the backend normally would instead of the lockfile's URLs and dependency graphs.
 - Task files, including TOML files from [`task_config.includes`](https://mise.jdx.dev/tasks/task-discovery.html), need trust only when they contain template syntax or list `secrets`. `mise lock` still asks for trust before it resolves a task's tools that carry options, as it would for a tool option table.
 - A [tool stub](https://mise.jdx.dev/dev-tools/tool-stubs.html) needs no trust to run, since running it is your approval. `mise lock` also reads the stubs that `mise.lock` lists under `tool-stubs`, and `mise generate tool-stub --lock` reads the stub it locks, and for that the project's config needs trust. In safe mode neither applies the options of those stubs.
-- A [`.miserc.toml`](https://mise.jdx.dev/configuration.html#miserc) never needs trust. It only holds early settings that choose which config files load, and mise finds it by walking up from the current directory. A project's `env` list can add environments but cannot drop or reorder one that a global or system `miserc.toml` selects. The project's own environments come after the global ones and override them, so a global environment protects only settings that project config cannot set, such as `paranoid`. The environments a project adds or turns on select only project files, never a global or system `config.<env>.toml`. The other keys a project file can set change which project files load and how far up mise looks for them; they cannot hide global or system config. A project's `ignored_config_paths` adds to the list it inherits and cannot remove an entry, so a project under an ignored path stays ignored. Its environment names may use only letters, digits, `_`, `-` and `.`, so they cannot carry shell or template syntax into a trusted config that uses . Its override filenames must be file names ending in `.toml` or `tool-versions`, so they cannot make mise read a file such as `~/.netrc` as config. Global and system `conf.d` fragments follow only the global and system `env_conf_d`. Templates in a project `.miserc.toml` see no environment variables and may use only `if` statements and a short list of functions and filters, so they cannot leak your environment or hang mise; see [templates in .miserc.toml](https://mise.jdx.dev/templates.html#miserc-template-support).
+- A [`.miserc.toml`](https://mise.jdx.dev/configuration.html#miserc) never needs trust. It only holds early settings that choose which config files load, and mise finds it by walking up from the current directory. A project's `env` list can add environments but cannot drop or reorder one that a global or system `miserc.toml` selects. The project's own environments come after the global ones and override them, so a global environment protects only settings that project config cannot set, such as `paranoid`. An environment a project adds also loads the matching global or system `config.<env>.toml`, so keep settings such as `yes` out of global environment files whose names a project could select. The other keys a project file can set change which project files load and how far up mise looks for them; they cannot hide global or system config. A project's `ignored_config_paths` adds to the list it inherits and cannot remove an entry, so a project under an ignored path stays ignored. Its environment names may use only letters, digits, `_`, `-` and `.`, so they cannot carry shell or template syntax into a trusted config that uses . Its override filenames must be file names ending in `.toml` or `tool-versions`, so they cannot make mise read a file such as `~/.netrc` as config. Global and system `conf.d` fragments follow only the global and system `env_conf_d`. Templates in a project `.miserc.toml` see no environment variables and may use only `if` statements and a short list of functions and filters, so they cannot leak your environment or hang mise; see [templates in .miserc.toml](https://mise.jdx.dev/templates.html#miserc-template-support).
 
 Tasks that load without trust run nothing until you run one. Shell completion of their arguments leaves out the commands a [usage spec](https://mise.jdx.dev/tasks/task-arguments.html) can name, `complete run=`, `complete delegate=`, `choices run=` and `mount`, until the project is trusted. It leaves out `choices env=` as well, which would offer the value of an environment variable the task names.
 
@@ -61,16 +62,19 @@ When a command needs a config that is not trusted:
 - Without a terminal, such as in a script or an editor extension, mise cannot ask, so the command fails with [`Config files in <path> are not trusted`](https://mise.jdx.dev/errors.html#untrusted-config).
 - Shell completion never asks. When a config it reads needs trust, completion fails as a command without a terminal does, so it completes no task names until you trust the config. A config that loads without trust, such as one that holds only `[tasks]`, still has its task names completed, but the commands in those tasks' usage specs do not run.
 - The shell's command-not-found handler never asks and says nothing about it. It leaves the untrusted config out, so only trusted config, such as global config, decides what it [auto-installs](https://mise.jdx.dev/configuration/settings.html#not_found_auto_install).
+- A shim that cannot ask fails the same way, unless [`shims.untrusted_config`](https://mise.jdx.dev/dev-tools/shims.html#untrusted-config) is `skip`, which makes it warn, leave the untrusted config out and run the tool.
 - Shell activation never asks. It skips the untrusted config, warns `<path> is not trusted, run mise trust to enable it`, and still applies the trusted ones.
 - Commands that read every tracked config, such as `mise prune`, skip untrusted ones.
 
-`mise trust --show` lists the trust status of the config directories from the current directory up. A config that needs no trust still shows as `untrusted`.
+`mise trust --show` lists the trust status of the config directories from the current directory up. A directory that only picks tools, in files that load without trust, shows as `untrusted (trust not needed)`: trusting it would change nothing. The marker is left off wherever there is more to decide, such as `[tasks]`, `[env]` or a `mise-tasks` directory, even if some of it also loads without trust.
 
 ### Implicit trust [​](#implicit-trust)
 
-Some commands trust the config they load without asking, because running them is already a decision to run the project's code. In normal mode outside CI, these are `mise run`, the `mise <task>` shorthand, `mise install`, `mise exec`, `mise watch`, and `mise daemons start`, `restart` and `register`. They record trust for every non-global config they load, including configs in parent directories, as if you had run `mise trust`. A config on the ignore list stays ignored. Asking one of these commands for its own help, as in `mise run --help`, records nothing. Neither does a command mise starts on your behalf: the `mise x` a shim runs for a tool, the `mise run` of a task hook or a [`watch_files`](https://mise.jdx.dev/hooks.html#watch-files-hook) task, a task the [MCP server](https://mise.jdx.dev/mcp.html) runs, or the run that `mise run --at` starts at another revision.
+Some commands trust the config they load without asking, because running them is already a decision to run the project's code. In normal mode outside CI, these are `mise run`, the `mise <task>` shorthand, `mise install`, `mise exec`, `mise watch`, and `mise daemons start`, `restart` and `register`. They record trust for every non-global config they load, including configs in parent directories, as if you had run `mise trust`. A config on the ignore list stays ignored.
 
-mise also trusts a config file when it writes one, for example with [`mise use`](https://mise.jdx.dev/cli/use.html) or [`mise set`](https://mise.jdx.dev/cli/set.html). That trust covers the file's whole config root, so if another config file there is not trusted yet, such as a `mise.local.toml` or a `mise.staging.toml`, mise asks about it first, the way it does when that file loads. In safe mode a write records no trust, and neither does a write to global or system config, which is trusted without a record: writing `~/.config/mise/config.toml` does not trust a `mise.toml` in your home directory, and does not undo `mise trust --ignore` for it.
+Asking for help or a preview records nothing: `mise run --help`, a task's help with `mise run <task> --help`, `mise watch --manual`, and a dry run such as `mise run --dry-run` or `mise install --dry-run`. Nor does a `mise <task>` shorthand that names no task, such as a mistyped command. These still load config, so one that needs trust prompts or fails as above. Neither does a command mise starts on your behalf: the `mise x` a shim runs for a tool, the `mise run` of a task hook or a [`watch_files`](https://mise.jdx.dev/hooks.html#watch-files-hook) task, a task the [MCP server](https://mise.jdx.dev/mcp.html) runs, or the run that `mise run --at` starts at another revision.
+
+mise also trusts a config file when it writes one, for example with [`mise use`](https://mise.jdx.dev/cli/use.html) or [`mise set`](https://mise.jdx.dev/cli/set.html). That trust covers the file it wrote and nothing else in the project. Templated task files, scripts and version files with a `path:` version there still need `mise trust`, and so does a config file you add later. A project that is trusted already stays trusted as a whole. If another config file in the config root needs trust, such as a `mise.local.toml` or a `mise.staging.toml`, mise asks about it before writing, the way it does when that file loads. In safe mode a write records no trust, and neither does a write to global or system config, which is trusted without a record: writing `~/.config/mise/config.toml` does not trust a `mise.toml` in your home directory, and does not undo `mise trust --ignore` for it.
 
 When a project config file is a symlink, or sits in a linked directory of the project such as a `.config` or `.mise` that leads out of it, mise writes through the link only if it stays in the config's directory, or the project was trusted before the command started and safe mode is off. Trust that the same command grants does not count, however it grants it: because you typed it in the project (see [Typed in a terminal](#typed-in-a-terminal)), because you answered yes to the prompt, or because `--yes` or `MISE_YES` is set. The prompt names the directory, not where its links lead. Otherwise the write fails and names the link and its target. Outside safe mode it tells you to run `mise trust` there and run the command again. In safe mode trust does not help, so it tells you to write the file the link leads to directly, or to replace the link. A link into mise's state directory, a dangling link that leads out of the directory, and a project's link to global config are never followed, trusted or not; write global config with `-g`. A global config file that links into a dotfiles checkout is written through.
 
@@ -175,7 +179,7 @@ Safe mode does not make other commands safe to run on config you have not review
 
 These fail with `<operation> is disabled in safe mode (MISE_SAFE=1)`:
 
-- `exec()`, `read_file()`, `read_json()`, `read_yaml()`, `read_toml()` and `get_env()` in templates, the `hash_file`, `file_size`, `last_modified` and `canonicalize` filters, and the `dir`, `file` and `exists` tests, in any config.
+- `exec()`, `read_file()`, `read_json()`, `read_yaml()`, `read_toml()` and `get_env()` in templates, the `hash_file`, `file_size`, `last_modified`, `canonicalize` and `worktree_slot` filters, and the `dir`, `file` and `exists` tests, in any config.
 - Running tasks.
 - The tool options `postinstall` and `install_env`, and the `spm:` backend's `install_command`. `mise lock` does not run uv for a `pypi:` tool that sets `install_env`, so it warns and locks that tool's version without a [dependency graph](https://mise.jdx.dev/dev-tools/mise-lock.html#dependency-graphs).
 - The `http:` backend's `version_expr`, `version_date_expr`, `version_date_next_expr` and `checksum_expr`, for a tool that project config or a project task declares, since nothing limits the memory or time an expression takes. The expressions the registry sets for a tool still run, and so do those of a tool that only global or system config declares.
@@ -205,7 +209,8 @@ These are skipped without an error, so resolution commands keep working:
 - Your credentials, for hosts project config chooses: a project `api_url` gets no GitHub, GitLab or Forgejo token, unless global config names the same scheme, host and port, or it is that forge's own public API over https ( `github.com` and `api.github.com` for GitHub, `gitlab.com` for GitLab, `codeberg.org` for Forgejo). A tool that project config declares gets no `~/.netrc` credentials: not for the hosts its `url`, `checksum_url`, `version_list_url`, `version_date_url` or `api_url` names, and not for the hosts their answers send it on to, such as the asset link of a release. That includes a monorepo subproject's tools and a task's `tools`. Only tools that global or system config declares or aliases, and no project requests, keep theirs and keep `env` in their templates, as do the `tools` of a global task, including one from a task file that global config includes from anywhere; a tool named only on the command line, in a tool stub or by `MISE_<TOOL>_VERSION` does not. A project that points at a private forge or file server therefore cannot list or download versions there. A request that one of your [URL replacements](https://mise.jdx.dev/url-replacements.html) sends to another host is the exception: you chose that host, so a project tool keeps the `~/.netrc` login for your mirror, unless the project names the mirror's host itself. The GitHub token that mise otherwise adds to any request for a GitHub API or `raw.githubusercontent.com` URL is withheld from the hosts a project tool's URL options name too, so a project URL cannot read a private repository's files with it. The `headers` of an `http:` tool in a global `[tool_alias]` go with the options written beside them: a project entry for that tool which sets an option of its own, such as `version_list_url`, gets none of them.
 - A project `[tool_alias]` for a tool that global config declares, so a repository cannot point your tool at another backend, options or versions.
 - Project [lazy tools](https://mise.jdx.dev/dev-tools/shims.html#lazy-tools): mise writes no shims for their commands and does not install them on first use.
-- Project `[settings]`, so a repository cannot turn off verification or redirect a backend.
+- Project `[settings]`, so a repository cannot turn off verification or redirect a backend. The exception is [`minimum_release_age`](#minimum-release-age): a project value applies when it holds releases back at least as long as global or system config does, or the 24-hour default when neither sets one. A shorter project value is ignored. `MISE_MINIMUM_RELEASE_AGE`, when set, takes the place of the global value.
+- A `minimum_release_age` tool option that would shorten that wait, unless global or system config declares the tool and no project requests it. To shorten the wait for one command, use `--minimum-release-age`.
 - The `packslip:` backend's [`trust = "vendor"`](https://mise.jdx.dev/dev-tools/backends/packslip.html#trust) option, unless a `[tools]` entry of global or system config sets it for the same tool, so a repository cannot exempt a release from the [`packslip.stampers`](https://mise.jdx.dev/configuration/settings.html#packslip.stampers) you require. This applies to a tool named on the command line too.
 - Remote `include` entries in project config, which mise does not fetch.
 - Remote task files ( `file = "https://…"` or `git::…`) in project config. Their tasks are listed from their TOML alone.
@@ -214,6 +219,8 @@ These are skipped without an error, so resolution commands keep working:
 - Project `[deps]`, so `mise deps` and `mise exec` do not run a repository's dependency providers. Providers in global and system config still run.
 - Project `[oci]`, so a repository cannot have [`mise oci`](https://mise.jdx.dev/dev-tools/mise-oci.html) copy files from the build host into the image with `[[oci.copy]]`, or pull a base image with your registry credentials. `mise oci` names the skipped files. `--from`, `--copy` and, with `--include-global`, the `[oci]` in global config still apply.
 - Project daemon declarations. Daemons also do not start or stop when you change directories.
+- Project [`[skills]`](https://mise.jdx.dev/dev-tools/packslip-resources.html#declared-skills), so a repository cannot have mise download instructions for your coding agent. `mise lock`, `mise lock --bump` included, still pins them in `mise.lock`, which fetches a skill into mise's store without linking it, so a bot can keep skills current. It leaves the entry of a `git::` source as it is, since git would fetch that with your SSH agent and credential helpers, and so for a skill with a patch that resolves outside the project. While it leaves one, it removes no skill from that `mise.lock`, and when another project's skill shares the entry it leaves, it changes no skill there. `mise lock --check` does not report what these rules leave.
+- Project [`[completions]`](https://mise.jdx.dev/dev-tools/packslip-resources.html#declared-completions), so a repository cannot declare a completion command. A declaration from your global config or the registry still runs the executable of the tool version the project selects.
 - Project `[bootstrap]`, `[dotfiles]` and `[dotfile_groups]`, and the `[bootstrap] config_roots` a project selects, because applying them writes files into your home directory, clones repositories and installs packages. [`mise bootstrap`](https://mise.jdx.dev/cli/bootstrap.html) and [`mise dotfiles`](https://mise.jdx.dev/cli/dotfiles.html) name the skipped files, still apply the ones in global and system config, and refuse `mise dotfiles apply --prune` while a project declares dotfiles they ignore.
 
 Global and system config still applies, apart from these rules. Review it and the environment of the process that runs mise.
@@ -259,6 +266,65 @@ A [lockfile](https://mise.jdx.dev/dev-tools/mise-lock.html#provenance-and-securi
 
 mise checks its own releases too: `mise self-update` verifies each release's signature before it replaces the binary. See [self-update verification](https://mise.jdx.dev/dev-tools/packslip-verification.html#self-update) for the checks and [Updating mise](https://mise.jdx.dev/installing-mise.html#updating) for the commands.
 
+## Software bill of materials [​](#software-bill-of-materials)
+
+[`mise sbom`](https://mise.jdx.dev/cli/sbom.html) prints a [CycloneDX](https://cyclonedx.org/) 1.6 JSON document of the tools a project uses, for a security or compliance process that asks for one:
+
+sh
+
+```
+mise lock
+```
+
+sh
+
+```
+mise sbom --no-global > mise.cdx.json
+```
+
+It covers the same tools as [`mise audit`](https://mise.jdx.dev/cli/audit.html), which checks them for known vulnerabilities, and takes the same `--monorepo` and `--no-global` flags. Without `--no-global` it also lists the tools of your global config. A tool whose [`os`](https://mise.jdx.dev/dev-tools/#tool-options) excludes the machine you run it on is left out, with a warning.
+
+Each tool version is one component. The same version from two sources, such as two registries set with tool options, is two, and `mise:option:*` properties say which:
+
+| Field | Content |
+| --- | --- |
+| `name`, `version` | The name in your config and the version it resolves to |
+| `purl` | The [package URL](https://github.com/package-url/purl-spec), when the tool has one |
+| `externalReferences` | A `distribution` for each locked artifact (URL, hash, platform) and the `vcs` repository |
+| `properties` | `mise:backend`, `mise:requested`, `mise:source`, `mise:locked`, provenance and signer |
+
+For example, the jq entry of a project that asks for `"github:jqlang/jq" = "1.7"` and has locked Linux, shortened:
+
+json
+
+```
+{
+  "type": "application",
+  "bom-ref": "pkg:github/jqlang/jq@jq-1.7",
+  "name": "github:jqlang/jq",
+  "version": "1.7",
+  "purl": "pkg:github/jqlang/jq@jq-1.7",
+  "externalReferences": [
+    { "type": "vcs", "url": "https://github.com/jqlang/jq" },
+    {
+      "type": "distribution",
+      "url": "https://github.com/jqlang/jq/releases/download/jq-1.7/jq-linux-amd64",
+      "comment": "linux-x64",
+      "hashes": [{ "alg": "SHA-256", "content": "5942c9b0…" }]
+    }
+  ],
+  "properties": [{ "name": "mise:source", "value": "mise.toml" }]
+}
+```
+
+**Platforms.** The document lists the artifacts of every platform in [`mise.lock`](https://mise.jdx.dev/dev-tools/mise-lock.html), not only the current one, so it describes what the project can install wherever it is generated. Run [`mise lock`](https://mise.jdx.dev/cli/lock.html) first: a tool without a lockfile entry is listed with no artifacts and `mise:locked` set to `false`.
+
+**Versions that do not resolve.** When mise cannot tell which version a request means, the tool is listed without one and the command exits with status 1. That is so for a rolling channel that cannot be looked up, and for an asdf or vfox plugin that is not installed, unless `mise.lock` records the version or that version is installed.
+
+**Package URLs.** npm, pipx, cargo, gem and dotnet tools get the URL of their registry package; `go:` tools of their module, taken to end before `/cmd/`; tools released from GitHub (github, aqua, packslip) and the core node, python, deno, bun and erlang of their repository and release tag; core go is `pkg:golang/stdlib`. The release tag is the one `mise.lock` downloads from, or else the one the tool's version list records; when mise cannot tell it, such as offline with nothing locked, the URL has no version. GitLab releases use `pkg:generic` with a `vcs_url`. Other tools, and packages from a private registry, have none and are listed all the same.
+
+**Limits.** The document lists what mise installs, not what is inside it: the dependencies of an npm or Python package or of a conda environment are not listed, and neither are licenses. Its dependency completeness is marked `unknown`. Download URLs have logins and credential parameters removed (for a forge on a custom API, the URL is the API one mise downloads from), and config paths are given relative to the repository, or to `~`.
+
 ## Minimum release age [​](#minimum-release-age)
 
 mise skips versions published more recently than a cutoff when it picks a version for a request such as `node@24` or `latest`. The default cutoff is 24 hours. The delay gives the community time to notice a compromised release; it does not make an older release trustworthy.
@@ -283,16 +349,20 @@ A backend can filter only versions it knows a release date for:
 
 Versions without a release date are not filtered. When mise installs one it warns that the cutoff could not be checked, so you know that version was not held back. Switch to a backend that reports dates, or exclude the tool to silence the warning.
 
-A version that comes from a git tag rather than a release, such as an `aqua:` package with the `github_tag` version source, is dated by the committer date of the tagged commit. Whoever pushes the tag sets that date, so a new tag on a backdated commit passes the cutoff at once. To avoid picking up a new tag automatically, review a version first, then pin it exactly or record it in [`mise.lock`](https://mise.jdx.dev/dev-tools/mise-lock.html).
+Node.js releases are listed under the day their first file was built, which for a security release can be days before it is published. For a release listed within the 30 days before the cutoff, mise reads when it was published from the `Last-Modified` header of its `SHASUMS256.txt` on [`node.mirror_url`](https://mise.jdx.dev/configuration/settings.html#node.mirror_url), and compares the cutoff with that. If the header cannot be read, or is more than 30 days after the listed date (as on a mirror that uploaded the file again), mise uses the listed date, and warns at install when the header could not be read.
 
-Backends other than `conda:`, `npm:` and `pypi:` can hold back the tool's own version, but not the dependencies its installer or compiler fetches. See the [npm](https://mise.jdx.dev/dev-tools/backends/npm.html) and [PyPI](https://mise.jdx.dev/dev-tools/backends/pypi.html) backend pages for how they pass the cutoff to their package managers. `conda:` solves the environment without the packages released after the cutoff, so a new build of an older version of the tool or of a dependency is held back too. A package's release date is when the channel indexed it, or, when the channel does not record that, the build time its builder recorded. A package with neither is kept.
+A version that comes from a git tag rather than a release, such as an `aqua:` package with the `github_tag` version source, is dated by the committer date of the tagged commit. Whoever pushes the tag sets that date, so a new tag on a backdated commit passes the cutoff at once. To avoid picking up a new tag automatically, review a version first, then pin it exactly or record it in [`mise.lock`](https://mise.jdx.dev/dev-tools/mise-lock.html). An `aqua:` package that downloads its files from GitHub releases is dated by when the tag's release was published, even when it lists versions from tags.
+
+A branch of a [declared skill](https://mise.jdx.dev/dev-tools/packslip-resources.html#upgrading-declared-skills) is held back the same way, by committer dates, which whoever pushes sets too. Review a skill's changes before committing the new commit in `mise.lock`.
+
+Backends other than `conda:`, `npm:` and `pypi:` can hold back the tool's own version, but not the dependencies its installer or compiler fetches. See the [npm](https://mise.jdx.dev/dev-tools/backends/npm.html) and [PyPI](https://mise.jdx.dev/dev-tools/backends/pypi.html) backend pages for how they pass the cutoff to their package managers. `conda:` solves the environment without the packages released after the cutoff, so a new build of an older version of the tool or of a dependency is held back too (see [the exception for exact versions](#what-the-cutoff-applies-to)). A package's release date is when the channel indexed it, or, when the channel does not record that, the build time its builder recorded. A package with neither is kept.
 
 ### What the cutoff applies to [​](#what-the-cutoff-applies-to)
 
 The cutoff applies when mise has to choose a version, for a prefix such as `node@24` or for `latest`. These are not filtered:
 
-- An exact version such as `node@24.0.0`. `conda:` is the exception: an exact version names no build, so its solve still leaves out builds and dependencies released after the cutoff, and fails when nothing older solves.
-- A version recorded in [`mise.lock`](https://mise.jdx.dev/dev-tools/mise-lock.html), so a reviewed selection stays reproducible while the release is inside the window. `npm:` and `pypi:` still apply the cutoff to transitive dependencies that the lockfile does not record.
+- An exact version such as `node@24.0.0`. For `conda:`, an exact version names no build and no dependency, so its solve still leaves out packages released after the cutoff where older ones do. A version that has an older build is installed from it. A version with none is installed from its newer builds. If those cannot be solved with older dependencies, newer ones are allowed, and mise then drops each one it can without bringing in another.
+- A version recorded in [`mise.lock`](https://mise.jdx.dev/dev-tools/mise-lock.html), so a reviewed selection stays reproducible while the release is inside the window. `npm:` and `pypi:` still apply the cutoff to transitive dependencies that the lockfile does not record. Installing a platform recorded in the lockfile does not solve again, but `conda:` does solve for `mise lock` and for a platform the lockfile lacks. A `latest` or prefix request gets no exception there, so that solve can fail if the platform only has builds of the recorded version inside the cutoff.
 - An installed version that matches the request. The cutoff limits which new versions mise downloads; it does not deactivate one you have. `mise lock` with a configured cutoff, rather than the default, re-checks installed matches.
 
 Two release tags can spell one version, such as `2.0.0` and `v2.0.0`. For `github:`, `gitlab:` and `forgejo:` tools, a version the cutoff chose is installed from a release of it that is older than the cutoff. If the only release mise finds for it is newer, the install fails instead.

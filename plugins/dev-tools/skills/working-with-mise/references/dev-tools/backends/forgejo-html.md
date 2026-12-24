@@ -32,6 +32,8 @@ This installs the runner executable; registering it with a server and running it
 
 Everything else works as on GitHub. Version listing reads the same number of releases, and [`prerelease`](https://mise.jdx.dev/dev-tools/backends/github.html#prerelease) uses Forgejo's prerelease flag: `latest` resolves to the release Forgejo marks as latest unless `prerelease = true` is set.
 
+mise saves each download under the file name in the asset's download URL, the same name `mise.lock` and a later locked install use. An archive whose URL name has no archive extension needs [`format`](https://mise.jdx.dev/dev-tools/backends/github.html#format), or mise copies it as a raw executable. A raw binary installs under that name with platform suffixes removed, so `app_linux_amd64` becomes `app`; set [`bin`](https://mise.jdx.dev/dev-tools/backends/github.html#bin) or [`rename_exe`](https://mise.jdx.dev/dev-tools/backends/github.html#rename-exe) to choose another command name.
+
 ## Authentication [​](#authentication)
 
 Public repositories need no token. For a private repository, another server or rate limits, set `MISE_FORGEJO_TOKEN` or another token source; see [GitHub, GitLab, and Forgejo tokens](https://mise.jdx.dev/dev-tools/github-tokens.html). Run `mise token forgejo` to see which token mise uses.

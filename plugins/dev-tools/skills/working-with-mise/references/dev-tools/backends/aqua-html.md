@@ -52,6 +52,8 @@ aqua.registries = [
 
 Each source can be a repository URL, a direct URL to a `registry.yaml` or `registry.yml` file, an absolute `file://` URL, or, in a config file, a plain path resolved against that config file's root, as `registry.yaml` is above. Paths given through `MISE_AQUA_REGISTRIES` must be absolute `file://` URLs. For a repository or directory, mise reads `registry.yaml` at its root, or `registry.yml` if that is missing.
 
+Lists from several config files are combined. The registries of a higher-precedence file are searched first, so a project can add its own registry while keeping the ones your global or system config lists.
+
 Remote sources are cached for [`aqua.registry_cache_ttl`](https://mise.jdx.dev/dev-tools/backends/aqua.html#aqua.registry_cache_ttl). Local sources are read again each time mise loads the registry, so edits take effect immediately.
 
 With [`aqua.baked_registry`](https://mise.jdx.dev/dev-tools/backends/aqua.html#aqua.baked_registry) on (the default), the bundled registry is the fallback for packages that none of your registries define. Aqua registry aliases apply only inside the registry that defines them. To point a mise name at a package in another registry, use a [tool alias](https://mise.jdx.dev/dev-tools/aliases.html).
@@ -72,7 +74,7 @@ mise implements checksum, GitHub artifact attestation, Cosign, SLSA and Minisign
 
 A Minisign signature whose trusted comment names a file (`file:<name>`, which `minisign -S` writes by default) must name the file mise downloaded. When each release names its files after its version, as `tool-2.0.0.tar.gz` does, a download host cannot pass off another release's file and signature as the requested version. The check does not tell apart releases that publish a file under the same name, and a signature without a `file:` field is accepted.
 
-When a recipe declares a checksum file, `mise install` refuses an artifact when that file cannot be downloaded or does not list the artifact. `mise lock` does the same for each platform it locks, unless a signature or attestation it verified covers that artifact. With [`lockfile_mode = "merge"`](https://mise.jdx.dev/configuration/settings.html#lockfile_mode) it warns and records the entry without a checksum, and the install checks the file itself.
+When a recipe declares a checksum file, `mise install` refuses an artifact when that file cannot be downloaded or does not list the artifact. `mise lock` does the same for each platform it locks. With [`lockfile_mode = "merge"`](https://mise.jdx.dev/configuration/settings.html#lockfile_mode) it warns and records the entry without a checksum instead, and the install checks the file itself. In either mode, when a signature or attestation that `mise lock` verified covers the artifact, it warns and records the artifact's checksum.
 
 The `aqua.*` verification [settings](#settings) are on by default. Some checks also have a global setting, such as [`github_attestations`](https://mise.jdx.dev/configuration/settings.html#github_attestations) or [`slsa`](https://mise.jdx.dev/configuration/settings.html#slsa).
 
@@ -101,6 +103,45 @@ The `aws-cli` registry short name already sets this option. mise links the execu
 
 On Windows the entries in `.mise-bins` are copies. A program that finds its DLLs or data next to its own executable would look in `.mise-bins`, so `mise x`, and shims, which run through it, start the installed file instead. A shell that finds the copy on `PATH` by itself, as with `mise activate`, still runs the copy. Each copy records which file it came from when it is installed, so if `mise x` still runs the copy, reinstall the tool with `mise install --force`.
 
+### `platforms.<os>-<arch>.url` [​](#platform-url)
+
+Use this where a package has no build for a platform. mise downloads the URL there, the way the [http backend](https://mise.jdx.dev/dev-tools/backends/http.html) does, with the other [http options](https://mise.jdx.dev/dev-tools/backends/http.html#template-variables) set for that platform, such as `bin_path`:
+
+```
+[tools."aqua:aws/aws-cli"]
+version = "latest"
+
+[tools."aqua:aws/aws-cli".platforms.windows-x64]
+url = "https://awscli.amazonaws.com/AWSCLIV2-{{ version }}.msi"
+bin_path = "Amazon/AWSCLIV2"
+```
+
+The `aws-cli` registry short name already sets these two options for Windows.
+
+The tool keeps its `aqua:` backend, so one `mise.lock` entry covers every platform. The URL is ignored on a platform the package supports, and aqua's checksum and provenance checks do not apply where it is used. Neither does [`symlink_bins`](#symlink-bins): to limit the executables on `PATH`, set `filter_bins` for that platform.
+
+Use only  in the URL: other template functions, such as `arch()`, are evaluated on the machine reading the config, so a lockfile made there can record the wrong download for another one. Name the download for each platform in its own table instead. `avx2()` is not supported.
+
+### `rename_exe` [​](#rename-exe)
+
+Puts a package's executable on `PATH` under another name. The recipe's `files` field decides what the executables are called, and some tools need a different name, such as two packages that install executables with the same name. To keep Helm 3 on `PATH` as `helm3`:
+
+```
+[tools]
+"aqua:helm/helm" = { version = "3", rename_exe = "helm3" }
+```
+
+A string renames the package's only executable. For a package with several, use a table that maps an executable name, or a glob such as `kubectl-*`, to its new name. Executables the table does not name keep their names:
+
+```
+[tools]
+"aqua:example/tools" = { version = "latest", rename_exe = { "tool-cli" = "tool" } }
+```
+
+The new name must be a plain file name. On Windows a name matches with or without its `.exe`, and the new name keeps the extension. Two executables can swap names, but the install fails when two would end up with the same name, ignoring case, or when the package already has another file with the new name.
+
+The old name is usually no longer on `PATH`. mise keeps the old file, and links the new name to it, when something else in the package still uses that file: another entry in the recipe's `files`, a symlink in the archive, or a `.jar` that the Java launcher runs. That file stays on `PATH` unless [`symlink_bins`](#symlink-bins) is set. To apply a changed `rename_exe` to a version that is already installed, run `mise install --force`.
+
 ### `vars` [​](#vars)
 
 Some recipes use template variables, such as `{{.Vars.channel}}`. Set them as top-level options or in a nested `vars` table:
@@ -115,7 +156,11 @@ Variables with defaults are filled in automatically. A variable the recipe marks
 
 ### `libc` [​](#libc)
 
-On glibc Linux, mise installs a release's glibc build even when the recipe names the musl build, and uses the musl build only when no glibc build is published. Set `libc` to choose for one tool:
+On glibc Linux, mise installs a release's glibc build even when the recipe names the musl build, and uses the musl build only when no glibc build is published.
+
+A glibc build can need a newer glibc than the host has. After unpacking it, mise reads the glibc version the tool's binaries require, and if the host's is older, installs the asset the recipe names instead. This happens during installation only: `mise lock` records the glibc build, and an asset already pinned in `mise.lock` is kept, with a warning.
+
+Set `libc` to choose for one tool:
 
 ```
 [tools]
@@ -213,6 +258,8 @@ Aqua registries to search, in order, before the baked-in registry.
 Each entry is a repository URL, a URL to a `registry.yaml` file, an absolute `file://` URL, or a path relative to the config file that sets it. For a repository or directory, mise reads `registry.yaml` at its root, or `registry.yml` when that is missing.
 
 Relative paths resolve only from config files, so a path in `MISE_AQUA_REGISTRIES` must be an absolute `file://` URL. `mise settings` writes the value into a config file, so a relative path set that way resolves against that file's config root (`$HOME` for the global config).
+
+Lists from several config files are combined, with the entries of the higher-precedence file searched first, so a project can add a registry without dropping the global or system ones. `MISE_AQUA_REGISTRIES` replaces the combined list.
 
 While [`aqua.baked_registry`](#aqua.baked_registry) is on, the baked-in registry is the fallback for packages these registries do not define. With [`registry_floating`](https://mise.jdx.dev/configuration/settings.html#registry_floating), mise also downloads the official aqua registry and checks it after the configured registries and before the baked-in one, falling back to the baked-in registry if the download fails. Downloaded registries are cached for [`aqua.registry_cache_ttl`](#aqua.registry_cache_ttl); `file://` registries are read directly. See [Custom registry](https://mise.jdx.dev/dev-tools/backends/aqua.html#custom-registry).
 

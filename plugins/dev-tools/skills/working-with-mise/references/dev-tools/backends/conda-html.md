@@ -38,7 +38,7 @@ Run `mise ls-remote conda:ffmpeg` to list versions, and pin one with `mise use c
 
 ## How commands run [​](#how-commands-run)
 
-Each package is installed into its own conda prefix with its dependencies. Only the requested package's commands reach your `PATH`; its dependencies' commands do not.
+Each package is installed into its own conda prefix with its dependencies. Only the requested package's commands reach your `PATH`; its dependencies' commands do not. A package split out of the requested one counts as part of it: one named `<package>-…`, with the same version, whose exact build the requested package depends on. conda-forge ships `psql` and `pg_isready` for `conda:postgresql` 19 in such a `postgresql-client` package. A version installed before mise did this needs `mise install --force` to gain those commands.
 
 If the prefix needs activating (the package ships `etc/conda/activate.d` scripts, the prefix's `bin` directory holds executables from its dependencies, or one of its commands is a script), mise starts its commands through a launcher. The launcher sets `CONDA_PREFIX`, puts the prefix's executables ahead of your `PATH`, and runs the activation scripts. Programs the command starts inherit that `PATH`.
 
@@ -49,6 +49,8 @@ mise solves one package per tool in an isolated prefix. It does not read or main
 ## Mirrors [​](#mirrors)
 
 To fetch conda-forge or another channel through a mirror, map its URL with [`url_replacements`](https://mise.jdx.dev/url-replacements.html). mise applies the replacements to channel metadata and package downloads, and refuses a replacement that would send credentials from an `https://` URL to an `http://` one.
+
+A private channel or mirror can take its login from [netrc](https://mise.jdx.dev/url-replacements.html#netrc): add an entry for the host mise sends the request to, after any replacement. As with other downloads, if the server answers that login with a 401, mise tries once more without it.
 
 ## Tool options [​](#tool-options)
 

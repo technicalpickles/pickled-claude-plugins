@@ -8,6 +8,8 @@ Show outdated tool versions
 
 Lists tools whose installed version is older than the newest version their config request allows. For `node = "20"`, that is the newest 20.x release; pass `--bump` to compare against the newest release overall instead. Run `mise upgrade` to install the newer versions.
 
+Without a tool argument, the skills `[skills]` declares that `mise upgrade` would move are listed too, as `skill:<name>`.
+
 ## Arguments [​](#arguments)
 
 - **`[TOOL@VERSION]…`** — Tools to check, such as `node@20 python@3.10`
@@ -23,7 +25,7 @@ Lists tools whose installed version is older than the newest version their confi
 - **`--inactive`** — Also check installed tools that the current config does not request
 
   By default, `mise outdated` checks only tools that come from the current config.
-- **`--global`** — Only check tools defined in the global config
+- **`-g --global`** — Only check tools defined in the global config
 
   Reports the requests in the global and system config (\~/.config/mise/config.toml, /etc/mise/config.toml), even where a project config or a `MISE_<TOOL>_VERSION` environment variable sets its own version of the tool: what `mise upgrade --global` would install.
 - **`--local`** — Deprecated alias for --no-global
@@ -105,6 +107,6 @@ Pager
 
 [Previous pagemise oci run](https://mise.jdx.dev/cli/oci/run.html)
 
-[Next pagemise packslip](https://mise.jdx.dev/cli/packslip.html)
+[Next pagemise packages](https://mise.jdx.dev/cli/packages.html)
 
 MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

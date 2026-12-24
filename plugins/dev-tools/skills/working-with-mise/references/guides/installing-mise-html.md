@@ -401,7 +401,7 @@ powershell
 scoop install mise
 ```
 
-Scoop puts `mise` on `Path` through its own command shim. It does not add mise's tool shims directory, so set up activation or shims separately. [Scoop manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/mise.json)
+Scoop puts `mise` on `Path` through its own command shim. It does not add mise's tool shims directory, so set up [activation or shims](https://mise.jdx.dev/shell-setup.html#windows) separately. Installing Scoop on another drive does not move mise's tools; see [Keeping tools on another drive](https://mise.jdx.dev/shell-setup.html#windows-data-dir). [Scoop manifest](https://github.com/ScoopInstaller/Main/blob/master/bucket/mise.json)
 
 ### Chocolatey [​](#windows-chocolatey)
 

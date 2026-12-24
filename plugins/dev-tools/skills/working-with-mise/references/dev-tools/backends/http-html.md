@@ -220,7 +220,7 @@ version_date_next_expr = 'fromJSON(body).nextPageToken != nil ? split(url, "&pag
 version_date_expr = 'map(flatten(map(bodies, { fromJSON(#).items })), { [split(#.name, "/")[1], #.timeCreated] })'
 ```
 
-`version_date_url` and `version_date_next_expr` require `version_date_expr`, and all three are sent the same `headers` as `version_list_url`.
+`version_date_url` and `version_date_next_expr` require `version_date_expr`. Like `version_list_url`, `version_date_url` is fetched with the tool's [`headers`](#headers).
 
 ### `version_order` [​](#version-order)
 
@@ -315,7 +315,7 @@ Credentials in the URL itself stay out of `mise.lock`: userinfo (`https://user:t
 
 ### `headers` [​](#headers)
 
-Extra request headers for the download and for the [`version_list_url`](#version-list-url) and [`checksum_url`](#checksum-url) requests. Use it for a server that needs a bearer token, such as an OCI blob on `ghcr.io`, or an API key header, such as Artifactory's. Values are templates, so a secret can come from the environment:
+Extra request headers for the download and for the [`version_list_url`](#version-list-url), [`version_date_url`](#version-date-expr) and [`checksum_url`](#checksum-url) requests. Use it for a server that needs a bearer token, such as an OCI blob on `ghcr.io`, or an API key header, such as Artifactory's. Values are templates, so a secret can come from the environment:
 
 ```
 [tools."http:polaris"]
@@ -330,7 +330,22 @@ macos-arm64 = { url = "https://ghcr.io/v2/acme/polaris/blobs/sha256:...", format
 
 mise redacts header values from debug output and does not record them with the installation, and headers do not change where a tool is installed. A `headers` entry replaces any token mise would otherwise send to the same host.
 
-mise sends headers only to the host in `url`. When the server redirects to a different host, port or scheme, mise drops every header for the rest of the redirect chain, which is what GHCR's signed blob URLs need. Headers survive a redirect within the same origin.
+mise sends the headers to each URL the tool sets: `url`, `version_list_url`, `version_date_url` and `checksum_url`, on whichever host each one is. When a server redirects to a different host, port or scheme, mise drops every header for the rest of the redirect chain, which is what GHCR's signed blob URLs need. Headers survive a redirect within the same origin.
+
+#### On a registry tool [​](#headers-registry)
+
+A [registry](https://mise.jdx.dev/registry.html) tool that this backend installs, such as `sentinel`, has URLs of its own. Set only `headers` on it and they go to those URLs. Set a URL option as well and the headers are for the URLs you set: a URL that is still the registry's gets them only when it has the same scheme, host and port as one of yours.
+
+```
+[tools.sentinel]
+version = "latest"
+url = 'https://mirror.corp.example/sentinel_{{ version }}_{{ os(macos="darwin") }}_{{ arch(x64="amd64") }}.zip'
+headers = { Authorization = "Bearer {{ env.MIRROR_TOKEN }}" }
+```
+
+Here the download from `mirror.corp.example` carries the token. The version list, the release dates and the checksums still come from the registry's URLs on `releases.hashicorp.com` and `api.releases.hashicorp.com`, and those requests carry no headers. To read them from the mirror too, set `version_list_url`, `version_date_url` and `checksum_url`. With `MISE_DEBUG=1`, mise logs each request it kept the headers from.
+
+Some registry entries set `url` per platform. That one is downloaded even when you add a top-level `url`, so it is fetched without your headers; set `platforms.<os>-<arch>.url` to replace it.
 
 ### `headers_forward` [​](#headers-forward)
 
@@ -376,6 +391,25 @@ strip_components = 1
 ```
 
 When neither `strip_components` nor `bin_path` is set, mise removes one level by itself if the archive holds a single top-level directory and no files, as ripgrep's archives do (`ripgrep-14.1.1-x86_64-unknown-linux-musl/rg`).
+
+### Windows Installer packages [​](#msi)
+
+Some tools ship for Windows only as an `.msi` package. mise unpacks one like an archive instead of installing it: it reads the package's tables and writes each file where an administrative install (`msiexec /a`) would put it. It does not run Windows Installer, so it writes no registry entries, shortcuts or services, runs no custom actions, and the tool does not appear in the list of installed programs.
+
+A package puts its files under the directories it would install to, such as `Amazon/AWSCLIV2/aws.exe` for the AWS CLI or `PFiles64/nodejs/node.exe` for Node.js, so set `strip_components` to remove them:
+
+```
+[tools."http:my-tool"]
+version = "1.0.0"
+url = "https://example.com/releases/my-tool-1.0.0.msi"
+strip_components = 2
+```
+
+To see how deep the files are, install once with `strip_components = 0`, which also turns off the automatic stripping, and look in the directory that `mise where http:my-tool` prints.
+
+mise rejects a package that keeps its files outside the `.msi` (in a separate cabinet or as loose files), splits a cabinet across several files, or uses Quantum compression. A package that creates its files with a custom action installs without them.
+
+The `github` and `aqua` backends unpack an `.msi` the same way when one is selected explicitly, with `asset_pattern` or an aqua package's `format: msi`. Automatic asset selection still never picks an `.msi`.
 
 ### `bin_path` [​](#bin-path)
 

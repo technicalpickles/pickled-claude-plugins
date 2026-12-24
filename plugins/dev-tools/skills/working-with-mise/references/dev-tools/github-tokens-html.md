@@ -2,7 +2,7 @@ GitHub, GitLab, and Forgejo tokens [​](#github-gitlab-and-forgejo-tokens)
 
 mise reads public GitHub release metadata through [mise-versions](https://mise-versions.jdx.dev), so most installs need no token. Set one when mise calls a forge's API itself: for private repositories, GitHub Enterprise, self-managed GitLab and Forgejo hosts, or after GitHub's anonymous rate limit returns `403 Forbidden`.
 
-mise also calls the GitHub API directly when mise-versions fails to answer (a timeout, a lost connection, or a `429` or `5xx` response), or when [`use_versions_host`](https://mise.jdx.dev/configuration/settings.html#use_versions_host) is `false`. Without a token, those calls share GitHub's low [anonymous rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+mise also calls the GitHub API directly when mise-versions fails to answer (a timeout, a lost connection, or a `429` or `5xx` response, after one retry for all but `429`), or when [`use_versions_host`](https://mise.jdx.dev/configuration/settings.html#use_versions_host) is `false`. Without a token, those calls share GitHub's low [anonymous rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
 ## Set a token [​](#set-a-token)
 
@@ -46,7 +46,7 @@ Without a hostname, the commands check `github.com`, `gitlab.com` and `codeberg.
 
 ### Environment variables [​](#environment-variables)
 
-Each provider reads the variables in rows 1 and 2 of the [priority table](#token-priority), in that order. The Enterprise variables apply only to hosts other than github.com, gitlab.com and codeberg.org; the others apply to every host, including Enterprise hosts when the Enterprise variable is unset. mise does not read `GH_TOKEN` itself, although a `gh auth token` [credential command](#credential-command) can. A tool's `install_env` can also set these variables while that tool installs.
+Each provider reads the variables in rows 1 and 2 of the [priority table](#token-priority), in that order. The Enterprise variables apply only to hosts other than github.com, gitlab.com and codeberg.org; the others apply to every host, including Enterprise hosts when the Enterprise variable is unset. The exception is the [native OAuth](#native-github-oauth) token that mise exports as `GITHUB_TOKEN` itself, which mise uses only for the host it was issued for. mise does not read `GH_TOKEN` itself, although a `gh auth token` [credential command](#credential-command) can. A tool's `install_env` can also set these variables while that tool installs.
 
 ### Token files [​](#token-files)
 
@@ -183,6 +183,19 @@ mise exec -- gh pr list
 
 Every program you run in that shell, including project tasks and scripts, can read the exported token. A value set in mise's `[env]` takes precedence, but a value already in your shell, such as a personal `GITHUB_TOKEN`, is replaced. Set [`github.oauth_export_env`](https://mise.jdx.dev/configuration/settings.html#github.oauth_export_env) to another name, such as `GH_TOKEN`, or to `""` to keep your shell's value and the token to mise itself. Exporting it does not configure Git credential helpers or Cargo registry authentication.
 
+For its own requests, mise keeps the exported token bound to its host. A mise that runs in that shell, under `mise exec` or in a task sends it only to the host of `github.oauth_api_url`, and looks up every other GitHub host as if the variable were not exported: a GitHub Enterprise host gets its `github_tokens.toml`, gh or credential-command token, or the `GITHUB_TOKEN` your shell held before mise replaced it, and never the github.com OAuth token. `mise token github` reports the exported token as `GitHub OAuth`:
+
+text
+
+```
+$ mise token github
+github.com: ghu_…1234 (source: GitHub OAuth)
+$ mise token github github.mycompany.com
+github.mycompany.com: (none)
+```
+
+mise recognizes its export by the `__MISE_GITHUB_OAUTH_EXPORT` variable it sets beside it, which holds the variable's name, the host and a SHA-256 hash of the token, not the token. If you set the variable to another value yourself, it is your token again and applies to every host. Other programs do not read the marker: to `gh` or a script, the export is an ordinary `GITHUB_TOKEN`. Where mise passes on only part of the environment, as `mise env --redacted` and a sandbox with `deny_env` do, the marker goes with the token: if you copy the token into another environment yourself, copy the marker too to keep it bound.
+
 `mise token github --oauth --raw` prints the token for a command that needs the value. Copying it into `MISE_GITHUB_TOKEN` makes that variable win over OAuth from then on.
 
 The OAuth settings, with non-default examples:
@@ -266,6 +279,8 @@ mise checks these sources in order and uses the first token it finds:
 | 7 | `git credential fill`, when enabled | `git credential fill`, when enabled | `git credential fill`, when enabled |
 
 A wrong or expired token from a higher source hides a working one further down, because mise stops at the first token it finds.
+
+The [native OAuth](#native-github-oauth) token that mise exported under one of the variables in rows 1 and 2 counts there only for the host of `github.oauth_api_url`. For any other host mise skips it and goes on down the list.
 
 Tokens are looked up by host. `api.github.com` and `raw.githubusercontent.com` use the token for `github.com`, so key token files and CLI logins by `github.com`. GitLab and Forgejo tokens go only to the origin of the tool's `api_url`. A GitHub Enterprise Server gets the GitHub token on its `/api/v3` URLs at the origin of the tool's `api_url`, or on any host you list in [`github.enterprise_hosts`](#enterprise-hosts).
 
@@ -362,7 +377,7 @@ Last updated:
 
 Pager
 
-[Previous pagemise.lock reference](https://mise.jdx.dev/dev-tools/mise-lock-reference.html)
+[Previous pageUpdate pull requests (experimental)](https://mise.jdx.dev/dev-tools/upgrade-prs.html)
 
 [Next pageSystem installs](https://mise.jdx.dev/dev-tools/system-installs.html)
 

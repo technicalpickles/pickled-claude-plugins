@@ -91,7 +91,7 @@ Commit the tool's sidecar directory (by default `.mise/locks/npm-<package>/<vers
 
 ## Minimum release age [​](#minimum-release-age)
 
-mise applies [`minimum_release_age`](https://mise.jdx.dev/configuration/settings.html#minimum_release_age) to the tool's dependencies as well as the tool. Embedded aube handles it itself, and it gets no gate when the setting is off for the tool (a zero value, an excluded tool, or an exact version request) rather than aube's own 24h default. For a locked graph, the cutoff applies when the graph is resolved; installs replay the committed dependencies.
+mise applies [`minimum_release_age`](https://mise.jdx.dev/configuration/settings.html#minimum_release_age) to the tool's dependencies as well as the tool. Embedded aube handles it itself, and it gets no gate when the setting is off for the tool (a zero value or an excluded tool) rather than aube's own 24h default. An exact version request is not filtered itself, but its dependencies still get the cutoff. For a locked graph, the cutoff applies when the graph is resolved; installs replay the committed dependencies.
 
 External installers need a version that supports the flag mise passes:
 
@@ -121,9 +121,11 @@ Lifecycle scripts (`preinstall`, `install`, `postinstall`, `prepare`) run code f
 | `pnpm` 10.4 or later | pnpm's default; pnpm 10 skips them | `--allow-build=<pkg>` | `--dangerously-allow-all-builds` |
 | `npm` 11.16 or later | mise passes `--ignore-scripts=true` | `--allow-scripts=<pkg>` | `--dangerously-allow-all-scripts` |
 | older `npm` | mise passes `--ignore-scripts=true` | Not supported; mise warns | Not supported; mise warns |
-| `bun` | Bun skips untrusted dependencies' scripts | Ignored | Ignored |
+| `bun` | mise writes an empty `trustedDependencies` | Written to the install's `trustedDependencies` | `bun pm trust --all` after the install |
 
-Approvals for one installer do not change another's behavior. With npm 11.16 or later, mise drops `--ignore-scripts=true` when `allow_builds` is set, because npm's `ignore-scripts` setting would override the allowlist. With older npm, upgrade npm, switch to aube or pnpm, or accept every script in the install with `npm_args = "--ignore-scripts=false"`. mise installs with Bun globally and does not write Bun's `trustedDependencies` list; to trust every script, pass `bun_args = "--trust"`.
+Approvals for one installer do not change another's behavior. With npm 11.16 or later, mise drops `--ignore-scripts=true` when `allow_builds` is set, because npm's `ignore-scripts` setting would override the allowlist. With older npm, upgrade npm, switch to aube or pnpm, or accept every script in the install with `npm_args = "--ignore-scripts=false"`.
+
+Bun reads `trustedDependencies` from the `package.json` in the install directory. mise always writes that list unless `allow_builds = true`, so Bun's [default trusted packages](https://bun.com/docs/install/lifecycle) (such as `argon2` and `node-pty`) do not run their scripts unless you approve them. Bun cannot trust every package during an install, so with `allow_builds = true` mise runs `bun pm trust --all` once the install finishes.
 
 With pnpm, use `allow_builds` rather than running `pnpm approve-builds` from a `postinstall` hook: global `approve-builds -g` existed only in pnpm 10.4 to 10.x and was removed in pnpm 11.
 
@@ -142,7 +144,14 @@ Use aube's package-version patterns to exempt only reviewed versions. A bare pac
 
 The trust policy reads the shape of a release's attestation metadata but does not verify the signed bundle. mise verifies it by default ([`npm.provenance`](https://mise.jdx.dev/configuration/settings.html#npm.provenance); the `provenance` category of [`paranoid`](https://mise.jdx.dev/configuration/settings.html#paranoid) turns it on even when that is off). It verifies the Sigstore provenance npm publishes for the tool's own package. The attestation must name the same sha512 integrity the install locks, which aube checks every tarball against before it extracts it.
 
-A package that publishes no provenance, and a private registry that serves none, install as they do with the setting off, unless `mise.lock` pins the tool's [provenance repository](https://mise.jdx.dev/dev-tools/mise-lock-reference.html#npm-package-provenance): then a package that no longer publishes provenance fails to install. Dependencies are not checked. Only the embedded aube package manager supports this; with any other [`npm.package_manager`](https://mise.jdx.dev/configuration/settings.html#npm.package_manager) the install is unchecked. A package manager that `package.json` pins with a [checksum suffix](https://mise.jdx.dev/lang/node.html#package-manager-versions-in-package-json) installs from a downloaded archive, which has no provenance to verify unless it is locked. With the paranoid `provenance` category on, both of those installs fail instead of going unchecked, and so does an install through another package manager of a tool whose `mise.lock` entry pins a provenance repository. Set `npm.provenance = false` to skip verification; that does not skip it while the paranoid `provenance` category is on.
+A package that publishes no provenance installs as it does with the setting off, unless `mise.lock` pins the tool's [provenance repository](https://mise.jdx.dev/dev-tools/mise-lock-reference.html#npm-package-provenance): then a package that no longer publishes provenance fails to install. mise asks `https://registry.npmjs.org/` for the attestations, so a package that `.npmrc` routes to another registry installs unchecked too, unless `mise.lock` pins its repository: then mise asks that registry, with the credentials `.npmrc` gives it, and the install fails if it serves none. To verify packages from a mirror of the public registry that also serves its attestations, such as an authenticated Artifactory or Nexus npm remote, list it in [`npm.provenance_mirrors`](https://mise.jdx.dev/configuration/settings.html#npm.provenance_mirrors):
+
+```
+[settings.npm]
+provenance_mirrors = ["https://artifactory.example.com/artifactory/api/npm/npm-remote/"]
+```
+
+Dependencies are not checked. Only the embedded aube package manager supports this; with any other [`npm.package_manager`](https://mise.jdx.dev/configuration/settings.html#npm.package_manager) the install is unchecked. A package manager that `package.json` pins with a [checksum suffix](https://mise.jdx.dev/lang/node.html#package-manager-versions-in-package-json) installs from a downloaded archive, which has no provenance to verify unless it is locked. With the paranoid `provenance` category on, both of those installs fail instead of going unchecked, and so does an install through another package manager of a tool whose `mise.lock` entry pins a provenance repository. Set `npm.provenance = false` to skip verification; that does not skip it while the paranoid `provenance` category is on.
 
 ### Low-download and new packages [​](#low-download-and-new-packages)
 
@@ -259,7 +268,7 @@ Set these on the tool's entry in `[tools]`, or inline, as in `'npm:some-tool[all
 
 | Option | Installers | What it does |
 | --- | --- | --- |
-| `allow_builds` | embedded aube, `aube_cli`, pnpm, npm 11.16 or later | Approves dependency build scripts; see [build scripts](#build-scripts-and-supply-chain-checks) |
+| `allow_builds` | embedded aube, `aube_cli`, pnpm, Bun, npm 11.16 or later | Approves dependency build scripts; see [build scripts](#build-scripts-and-supply-chain-checks) |
 | `trust_policy_excludes` | embedded aube, `aube_cli` | Exempts reviewed packages from the trust policy; see [trust policy](#trust-policy) |
 | `allow_low_downloads` | embedded aube, `aube_cli` | Approves the requested package for reputation checks; see [low-download and new packages](#low-download-and-new-packages) |
 | `allow_exotic_deps` | embedded aube, `aube_cli` | Allows dependencies from outside the registry; see [dependencies from outside the registry](#dependencies-from-outside-the-registry) |
@@ -335,11 +344,25 @@ Verify the Sigstore provenance npm publishes for an `npm:` tool's own package.
 - Default: `true`
 - Environment variable: `MISE_NPM_PROVENANCE`
 
-On by default. `mise install` fetches the attestations the public npm registry holds for the tool's package and requires the SLSA provenance among them to verify against the integrity hash the install locks. A package that publishes no provenance, or a private registry that serves none, installs as it does with this off. Provenance must come from GitHub Actions or from CI on gitlab.com; provenance built anywhere else, such as on a self-hosted GitLab, is not accepted yet, so such a package fails to install while this is on.
+On by default. `mise install` fetches the attestations the public npm registry holds for the tool's package and requires the SLSA provenance among them to verify against the integrity hash the install locks. A package that publishes no provenance, or one from another registry, installs as it does with this off; list a mirror of the public registry in [`npm.provenance_mirrors`](#npm.provenance_mirrors) to verify packages from it. Provenance must come from GitHub Actions or from CI on gitlab.com; provenance built anywhere else, such as on a self-hosted GitLab, is not accepted yet, so such a package fails to install while this is on.
 
 The first install with this on records the repository the provenance names in `mise.lock` (lockfile revision 4). Later installs of that version must show the same repository, and a package that has stopped publishing provenance is refused.
 
 Only the embedded aube package manager verifies provenance. An install through another [`npm.package_manager`](#npm.package_manager), and one of a local archive pinned only by a checksum, installs unchecked. The `provenance` category of [`paranoid`](https://mise.jdx.dev/configuration/settings.html#paranoid) turns verification on even when this is off, and makes those installs an error instead. If npm's attestation lookup fails, [`provenance_api_failures_fatal`](https://mise.jdx.dev/configuration/settings.html#provenance_api_failures_fatal) decides whether the install fails or goes on unchecked, unless `mise.lock` pins a repository. Set this to `false` to skip verification, for example behind a network that blocks Sigstore's trust roots.
+
+### `npm.provenance_mirrors`[Permalink to npm.provenance\_mirrors](#npm.provenance_mirrors)
+
+npm registries that mirror registry.npmjs.org, attestations included, so mise verifies provenance through them.
+
+- Type: `string[]`
+- Default: `[]`
+- Environment variable: `MISE_NPM_PROVENANCE_MIRRORS` (comma-separated)
+
+[`npm.provenance`](#npm.provenance) asks only the public registry for a package's attestations, so a package that `.npmrc` routes to another registry installs unverified. List a registry here when it is a pull-through mirror of `https://registry.npmjs.org/` that also serves npm's attestations endpoint (`/-/npm/v1/attestations/<name>@<version>`), such as an Artifactory or Nexus npm remote:
+
+A package from a listed registry is verified as one from npmjs.org is: the same Sigstore checks, against the same integrity, with [`provenance_api_failures_fatal`](https://mise.jdx.dev/configuration/settings.html#provenance_api_failures_fatal) deciding what a failed lookup does. mise sends the attestation request with the TLS, proxy and credential settings `.npmrc` gives that registry. Each entry must equal the `registry` URL `.npmrc` routes the package to; a trailing `/` is ignored.
+
+A registry that is not listed is still asked when `mise.lock` pins the package's provenance repository, since that install fails without its attestations.
 
 ### `npm.shell_out`[Permalink to npm.shell\_out](#npm.shell_out)
 

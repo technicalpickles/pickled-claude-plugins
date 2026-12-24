@@ -152,6 +152,8 @@ Packages can be `apt:` entries on a Debian or Ubuntu base image, or `apk:` entri
 
 Entries for any other package manager, such as `brew:`, make the build fail. Keep them in a config the image build does not include, or exclude that manager for the build with the [`system_packages.managers`](https://mise.jdx.dev/configuration/settings.html#system_packages.managers) setting, for example `MISE_SYSTEM_PACKAGES_MANAGERS=apt mise oci build`.
 
+Without `--include-global`, a [templated `source`](https://mise.jdx.dev/dotfiles/managed.html) is an error, and so is a `target` that reads `vars`: templates can read the build host, and would choose what goes into the image.
+
 Dotfiles are written as files in the image:
 
 - `symlink` and `symlink-each` entries are copied as file contents, because a link to the build host's checkout would be broken in the container.

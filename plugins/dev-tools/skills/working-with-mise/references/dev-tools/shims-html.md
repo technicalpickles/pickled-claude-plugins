@@ -48,7 +48,7 @@ ls -l ~/.local/share/mise/shims/node
 
 A shim covers every installed version of its tool. Each time it runs, it reads the config for the current directory, picks the version, sets that project's `[env]` variables, and runs the real executable.
 
-When a shim cannot find the configured version, it installs it, as long as [`not_found_auto_install`](https://mise.jdx.dev/configuration/settings.html#not_found_auto_install) is on. Otherwise it runs the next executable with the same name on `PATH`. That fallback is convenient for tools you also want outside mise, but for a command the OS also ships, such as `python3` on Debian or Ubuntu, the shim can silently run an unrelated system binary. Set [`not_found_system_fallback`](https://mise.jdx.dev/configuration/settings.html#not_found_system_fallback) and `not_found_auto_install` to `false` to make an unresolved shim fail instead.
+When a shim cannot find the configured version, it installs it, as long as [`not_found_auto_install`](https://mise.jdx.dev/configuration/settings.html#not_found_auto_install) is on. Otherwise it runs the next executable with the same name on `PATH`. It skips any executable that a lookup of that name on `PATH` passes before reaching mise's shim, and runs one of those only if there is no other. So a wrapper earlier on `PATH` that execs the shim reaches the program after the shim, not itself again. That fallback is convenient for tools you also want outside mise, but for a command the OS also ships, such as `python3` on Debian or Ubuntu, the shim can silently run an unrelated system binary. Set [`not_found_system_fallback`](https://mise.jdx.dev/configuration/settings.html#not_found_system_fallback) and `not_found_auto_install` to `false` to make an unresolved shim fail instead.
 
 ## Add shims to PATH [​](#how-to-add-mise-shims-to-path)
 
@@ -267,7 +267,7 @@ for i in {1..500}; do
 done
 ```
 
-Run it as `mise exec -- bash benchmark.sh` to resolve the environment once. Child processes then find the real tool directories ahead of the shim directory. A program launched by a shim passes the resolved environment on to its children in the same way. See [slow shell prompts](https://mise.jdx.dev/troubleshooting.html#slow-shell-prompts) to diagnose activation overhead.
+Run it as `mise exec -- bash benchmark.sh` to resolve the environment once. Child processes then find the real tool directories ahead of the shim directory. A program launched by a shim passes the resolved environment on to its children in the same way. A command wrapper in an activated shell pays the cost once, see [wrappers in an activated shell](#wrappers-in-an-activated-shell). See [slow shell prompts](https://mise.jdx.dev/troubleshooting.html#slow-shell-prompts) to diagnose activation overhead.
 
 ### Scripts and shell startup files [​](#using-mise-in-rc-files)
 
@@ -334,6 +334,19 @@ mise settings shims.fallback_to_installed=true
 
 It is off by default because the version it runs is one nobody chose. It never replaces a tool a config file does select: a pinned version that is missing still fails, as does a command named like a configured tool. It applies to Unix shims; Windows `.exe` shims still fail with the one-line error.
 
+## Shims in untrusted projects [​](#untrusted-config)
+
+A shim never trusts a config. In a project whose config [needs trust](https://mise.jdx.dev/security.html#configuration-trust) and has none, it asks when it can and otherwise fails, even for a tool only your global config declares. Programs that start a tool without a terminal, such as an editor or a coding agent running an MCP server in a fresh clone or worktree, hit that error.
+
+To have shims leave untrusted config out instead, set [`shims.untrusted_config`](https://mise.jdx.dev/configuration/settings.html#shims.untrusted_config) in global config:
+
+```
+[settings.shims]
+untrusted_config = "skip"
+```
+
+The shim then warns on stderr and runs with the rest of your config. Nothing in the skipped file applies, including its tool versions and `[env]`, so the tool may run at a different version than the project asks for. Run `mise trust` there to use the project's config.
+
 ## Keep shims out of mise activate [​](#activate-shims)
 
 PATH activation puts real tool directories first. While [`activate_shims`](https://mise.jdx.dev/configuration/settings.html#activate_shims) is on (the default), it also keeps the user and system shim directories on `PATH` behind them, so running a missing tool's command can still install it. With `not_found_auto_install` on (also the default) this applies whether or not the current directory has any tools; with it off, the shims stay only while a [lazy tool](#lazy-tools) is declared. To remove the shim directories from activation entirely, run `mise settings activate_shims=false` and restart your shell. See [`activate_shims`](https://mise.jdx.dev/configuration/settings.html#activate_shims) for what stops working. [Command wrappers](#command-wrappers) keep working, because they use their own directory, and an explicit `mise activate --shims` still adds the shims.
@@ -394,6 +407,21 @@ uv = "latest"
 command = "uv"
 args = ["run", "python"]
 ```
+
+A wrapper can also name its own command, to set environment variables or add arguments only when that command runs. The command keeps its name, so your shell's completion for it keeps working, and the variables are not exported into your shell:
+
+mise.toml
+
+```
+[tools]
+rclone = "latest"
+
+[wrappers.rclone]
+command = "rclone"
+env = { RCLONE_CONFIG = "{{ config_root }}/rclone.conf" }
+```
+
+The programs that `rclone` starts inherit the variables. A wrapper that names itself needs `args` or `env`.
 
 When Rust comes from rustup or the system rather than mise, this routes every `cargo` call through [Mr Boxington](https://mr-boxington.jdx.dev/):
 
@@ -460,6 +488,25 @@ All projects share one wrapper directory. A shim that another project's wrapper 
 Other wrappers still apply. If `pnpm` and `node` are both wrapped, a script that `pnpm` runs gets the `node` wrapper, with its `args` and `env`, while `pnpm`'s own lookups of `pnpm` reach the real tool. mise records the running wrappers in the `__MISE_ACTIVE_WRAPPERS` environment variable.
 
 Tool shims on `PATH` stay available to wrapped commands. For example, with Cargo wrapped by mbx, `cargo mutants` can install `cargo-mutants` on first use when it is configured as a lazy tool.
+
+### Wrappers in an activated shell [​](#wrappers-in-an-activated-shell)
+
+A wrapper is a shim, so a call loads the config and resolves every tool before it runs its command. In a shell with `mise activate` the prompt has already done that work. The first call of a wrapper there remembers the command it ran, and later calls run it directly with the same arguments and environment. A call loads the config again when any of these changed:
+
+- a config file, a lockfile, a `[[watch_files]]` file or the installed tools, even before the next prompt
+- a `MISE_*` environment variable
+- the directory: only calls from the prompt's directory are remembered
+- `PATH`, or a variable the config sets, as in `FOO=bar cargo build`
+
+Some wrappers are never remembered, and load the config on every call:
+
+- a wrapper whose `command`, `args` or `env` is a template
+- a wrapper in a config that sets a variable to a value the shell does not hold, such as an `[env]` template that renders differently each time
+- a wrapper called while a configured tool version is not installed, unless that tool is [lazy](#lazy-tools), while a tool has `auto_update` on, or with a [sandbox](https://mise.jdx.dev/sandboxing.html) setting
+
+A remembered call gives the command the environment the prompt built. An `[env]` template that reads another variable is therefore not rendered again when you change that variable by hand, as for any other command in an activated shell. It also runs the same file as before, so a program of the same name added to an earlier `PATH` directory is found once something above changes.
+
+Set [`shims.wrapper_cache`](https://mise.jdx.dev/configuration/settings.html#shims.wrapper_cache) to `false` to load the config on every call. `mise cache clear` forgets what was remembered. This does not apply on Windows or with `mise activate --shims`.
 
 [Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/shims.md)
 

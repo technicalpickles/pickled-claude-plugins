@@ -27,6 +27,7 @@ With no subcommand, lists the config files mise loads, from lowest to highest pr
 - [`mise config get [FLAGS] [KEY]`](https://mise.jdx.dev/cli/config/get.html)
 - [`mise config ls [FLAGS]`](https://mise.jdx.dev/cli/config/ls.html)
 - [`mise config set [FLAGS] <KEY> [VALUE]`](https://mise.jdx.dev/cli/config/set.html)
+- [`mise config unset [FLAGS] <KEY>`](https://mise.jdx.dev/cli/config/unset.html)
 
 ## Related documentation [​](#related-documentation)
 

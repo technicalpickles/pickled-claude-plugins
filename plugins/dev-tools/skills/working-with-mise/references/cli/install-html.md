@@ -49,6 +49,9 @@ Versions install in parallel (see --jobs) under the mise data directory, by defa
 
   **Environment Variable:** `MISE_MONOREPO`
 - **`--raw`** — Connect install commands directly to the terminal; implies --jobs=1
+- **`--verify`** — Check installed tools' files against the digests in mise.lock
+
+  A tool whose files differ is reinstalled from its checksum-verified download. The same as the `verify_installs` setting, for this run. Experimental: needs `experimental = true`.
 - **`--shared <DIR>`** — Install into DIR instead of the mise data directory
 
   May require elevated permissions, depending on the path.
