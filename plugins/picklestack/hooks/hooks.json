@@ -18,6 +18,23 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/block-unresolved-caveats.sh",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/calm-security-findings.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent|SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/calm-security-findings.sh",
+            "timeout": 5
           }
         ]
       }
