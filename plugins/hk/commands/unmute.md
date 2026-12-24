@@ -1,6 +1,5 @@
 ---
-description: Turn the hk Stop check back on in this session
-disable-model-invocation: true
+description: Turn the hk Stop check back on in this session after it was muted, for example once the reason for muting is gone or the user asks.
 ---
 
-The hk plugin's `UserPromptSubmit` hook handles `/hk:unmute` before it reaches you, so reading this means the hook did not run. Tell the user that nothing changed, and that they can type `/hk:unmute` in full or check that the plugin's hooks are enabled. Do not try to do it yourself.
+A hook does the unmuting, and its message says what happened. Tell the user what it said. If there is no hook message, nothing changed: tell the user that, and that they can type `/hk:unmute` or check that the plugin's hooks are enabled. Do not try to do it any other way.

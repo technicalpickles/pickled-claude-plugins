@@ -38,7 +38,7 @@ When the check is stuck on something you can't or don't want to fix, type `/hk:m
 
 A hook handles both commands, so typing them runs no model turn.
 
-Claude can mute too. A block tells it that, if its work didn't cause the failure and the check doesn't apply, it may call the `hk:mute` skill with a reason. You see the reason, `/hk:unmute` undoes it, and subagents can't do it. Nothing verifies the reason, so a mute you disagree with is one to undo.
+Claude can mute too. A block tells it that, if its work didn't cause the failure and the check doesn't apply, it may call the `hk:mute` skill with a reason. You see the reason, `/hk:unmute` undoes it, and subagents can't do it. Claude can call `hk:unmute` too, including on a mute you set, and you get a message when it does. Nothing verifies the reason, so a mute you disagree with is one to undo.
 
 `hk check` and your git hooks run as before. A check that is already running can be interrupted with Esc.
 
