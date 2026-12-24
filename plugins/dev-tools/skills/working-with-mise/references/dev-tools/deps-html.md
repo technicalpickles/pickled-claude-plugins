@@ -1,0 +1,602 @@
+Project dependencies experimental [​](#project-dependencies)
+
+`mise deps` installs a project's packages, such as `node_modules` or a Python virtual environment, by running the package manager's install command when the files it tracks change or its outputs go missing. Use `[tools]` to install the package manager itself and `[deps]` to install the project's packages.
+
+Experimental
+
+`mise deps` is experimental. Enable it with `experimental = true` under `[settings]`, as in the examples below, or with `MISE_EXPERIMENTAL=1`.
+
+## Quick start [​](#quick-start)
+
+For an npm project with `package.json` and `package-lock.json`, add:
+
+mise.toml
+
+```
+[settings]
+experimental = true
+
+[tools]
+node = "24"
+
+[deps.npm]
+auto = true
+```
+
+Install Node.js, check that mise sees the provider, install the packages, and ask why the provider is now fresh:
+
+sh
+
+```
+mise install
+mise deps install --list
+mise deps install npm
+mise deps install npm --explain
+```
+
+With `auto = true`, `mise exec` and `mise run` also run the provider first whenever it is stale. A provider stays inactive until its input files exist, so if the project has no lockfile yet, create one with the package manager first, for example `mise exec --no-deps -- npm install`.
+
+## Enable and disable providers [​](#configuration)
+
+Configure only the providers your project uses; mise does not detect them on its own. An empty table enables a built-in provider without making it automatic:
+
+```
+[deps.uv]
+```
+
+To turn off a provider, for example one inherited from another config file:
+
+```
+[deps]
+disable = ["npm"]
+```
+
+This stops the provider from running; it does not remove installed packages. Run `mise deps install --list` to see the effective providers and whether each is active.
+
+## Built-in providers [​](#built-in-providers)
+
+Each built-in provider supplies default sources, outputs, and an install command:
+
+| Provider | Sources | Tracked output | Default command |
+| --- | --- | --- | --- |
+| `npm` | `package.json`, `package-lock.json` | `node_modules/` | `npm install` |
+| `yarn` | `package.json`, `yarn.lock` | `node_modules/` | `yarn install` |
+| `pnpm` | `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, workspace members' `package.json` | `node_modules/` | `pnpm install` |
+| `bun` | `package.json`, `bun.lock` or `bun.lockb` | `node_modules/` | `bun install` |
+| `deno` | `deno.json`, `deno.jsonc`, `package.json`, `deno.lock` | Optional `node_modules/` | `deno install` |
+| `aube` | `package.json`, `aube-lock.yaml`, `aube-workspace.yaml`, `pnpm-workspace.yaml`, workspace members' `package.json` | `node_modules/` | `aube install` |
+| `go` | `go.mod`, `go.sum` | Optional `vendor/` | `go mod vendor` if `vendor/` exists, otherwise `go mod download` |
+| `pip` | `requirements.txt` | Optional `.venv/` | `pip install -r requirements.txt` |
+| `poetry` | `pyproject.toml`, `poetry.lock` | Optional `.venv/` | `poetry install` |
+| `uv` | `pyproject.toml`, `uv.lock`, workspace members' `pyproject.toml` | Optional `.venv/` | `uv sync` |
+| `bundler` | `Gemfile`, `Gemfile.lock` | Optional `vendor/bundle/` | `bundle install` |
+| `composer` | `composer.json`, `composer.lock` | `vendor/` | `composer install` |
+| `dart` | `pubspec.yaml`, `pubspec.lock` | `.dart_tool/package_config.json` | `dart pub get` |
+| `flutter` | `pubspec.yaml`, `pubspec.lock` | `.dart_tool/package_config.json` | `flutter pub get` |
+| `git-submodule` | `.gitmodules` | Declared submodule directories | `git submodule update --init --recursive` |
+
+A provider is active only when its required project input exists. Most need their lockfile; the exceptions are `go` (`go.mod`), `pip` (`requirements.txt`), `dart` and `flutter` (`pubspec.yaml`), and `git-submodule` (a non-empty `.gitmodules`). Members of a pub workspace track the workspace's package configuration file.
+
+mise checks an optional output for deletion only after it has seen that output following a successful run. This supports package managers that install outside the project by default. The `pip` provider does not create or select a virtual environment: set up [Python virtualenv activation](https://mise.jdx.dev/lang/python.html#automatic-virtualenv-activation) first if pip should install into `.venv`.
+
+The `bundler` provider also tracks which `ruby` its environment resolves. Gems, and vendored gems under `vendor/bundle/ruby/<ABI>/` in particular, belong to one Ruby, so `bundler` is stale when the project switches Ruby, whether through `mise.toml`, `.tool-versions`, `.ruby-version`, or `MISE_RUBY_VERSION`, even if `Gemfile.lock` is unchanged.
+
+The default commands are ordinary installs, not necessarily frozen-lockfile installs. To require npm's clean install from the lockfile, override `run`:
+
+```
+[deps.npm]
+run = "npm ci"
+```
+
+The freshness check still decides whether the command runs. Pass `--force` to run it even when nothing it tracks has changed.
+
+## Custom providers [​](#custom-providers)
+
+Define a provider for any project-specific step that turns input files into outputs. These examples assume `@graphql-codegen/cli` and `prisma` are already project dependencies and that their scripts and configuration exist:
+
+```
+[deps.codegen]
+sources = ["schema/*.graphql", "codegen.yml"]
+outputs = ["src/generated/"]
+run = "npm run codegen"
+description = "Generate GraphQL types"
+
+[deps.prisma]
+sources = ["prisma/schema.prisma"]
+outputs = ["node_modules/.prisma/"]
+run = "npx prisma generate"
+```
+
+### Provider options [​](#provider-options)
+
+These options apply to custom and built-in providers:
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `auto` | bool | Run before `mise exec` and `mise run` when stale (default: `false`). |
+| `sources` | string\[] | Files or glob patterns whose contents decide freshness. |
+| `outputs` | string\[] | Files or directories that must exist for the provider to be fresh. |
+| `run` | string | Command to run when the provider is stale. |
+| `skip_if` | string | [Check command](#skip-if) that alone decides whether `run` is needed. |
+| `env` | table | Environment variables for the command. |
+| `dir` | string | Base directory for sources, outputs, and the command. |
+| `description` | string | Description shown in output. |
+| `depends` | string\[] | Providers that must finish successfully first. |
+| `timeout` | string | Time limit for the command, such as `"30s"` or `"5m"` (default: no limit). |
+
+On a built-in provider, setting `sources` or `outputs` replaces that provider's defaults instead of adding to them. An empty array, such as `outputs = []`, turns off that kind of path tracking, including any optional outputs the built-in provider supplies.
+
+Relative paths and glob patterns resolve from the provider's config root after applying `dir`; absolute paths are used as written. For example, a pnpm workspace that keeps installed packages under an application directory can override the root-level defaults:
+
+```
+[deps.pnpm]
+sources = ["pnpm-lock.yaml", "packages/app/package.json"]
+outputs = ["packages/app/node_modules"]
+```
+
+### Templates and environment variables [​](#templates-and-environment-variables)
+
+String values in provider configuration accept [Tera templates](https://mise.jdx.dev/templates.html) such as `{{ config_root }}`, `{{ env.NAME }}`, and `{{ vars.name }}`. Shell-style variables such as `$NAME` and `${NAME:-default}` are expanded after the templates, following the same [`env_shell_expand`](https://mise.jdx.dev/configuration/settings.html#env_shell_expand) setting as `[env]` values.
+
+```
+[vars]
+package = "api"
+
+[deps.codegen]
+sources = ["schemas/$SCHEMA_NAME.graphql"]
+outputs = ["generated/${SCHEMA_NAME:-default}/"]
+env = { OUTPUT_PACKAGE = "{{ vars.package }}" }
+run = 'npm run codegen -- "$OUTPUT_PACKAGE"'
+```
+
+`$SCHEMA_NAME` comes from your environment, and `${SCHEMA_NAME:-default}` falls back to `default` when it is unset. An undefined variable without a default is left as written, with a warning; use `${NAME:-}` to default it to an empty string.
+
+In `run`, Tera expressions are rendered when the configuration loads, but `$VAR` expressions are left for the provider's shell to expand when the command runs, so `run` can use values from the provider's `env` table. Quote shell expansions that should stay one argument. Provider IDs and environment variable names are not templated. An invalid Tera template is reported as a configuration error before any provider command starts.
+
+## Order and parallelism [​](#order-and-parallelism)
+
+Providers without `depends` run in parallel, up to the [`jobs`](https://mise.jdx.dev/configuration/settings.html#jobs) setting. A provider with `depends` waits until those providers succeed. If one fails, the providers that depend on it are skipped. A dependency cycle is reported with a warning, and the providers in it are skipped.
+
+```
+[deps.uv]
+auto = true
+
+[deps.ansible-galaxy]
+auto = true
+depends = ["uv"]
+run = "ansible-galaxy install -r requirements.yml && touch .galaxy-installed"
+sources = ["requirements.yml"]
+outputs = [".galaxy-installed"]
+```
+
+This assumes the uv project declares `ansible-core` and that its virtual environment is on `PATH`, for example through `_.python.venv`. The `ansible-galaxy` provider starts after `uv` finishes. `depends` only orders configured providers; it does not enable a provider or install a package manager.
+
+## Run providers automatically [​](#auto-install)
+
+A provider with `auto = true` runs, when it is stale, before:
+
+- [`mise run`](https://mise.jdx.dev/cli/run.html) runs a task
+- [`mise exec`](https://mise.jdx.dev/cli/exec.html) runs a command
+
+These automatic runs use the same sources and outputs as `mise deps`. They handle tracked changes before your command starts; they do not upgrade packages to newer upstream versions. To skip them for one invocation:
+
+sh
+
+```
+mise run --no-deps build
+mise exec --no-deps -- npm test
+```
+
+To skip them for every invocation, set [`deps.auto`](https://mise.jdx.dev/configuration/settings.html#deps.auto) to `false`, or `MISE_DEPS_AUTO=false` in an environment where you cannot change the command, such as a CI job that calls `mise run` for you:
+
+sh
+
+```
+MISE_DEPS_AUTO=false mise run build
+```
+
+`mise deps` still runs providers when the setting is off.
+
+### Staleness warnings [​](#staleness-warnings)
+
+In an [activated shell](https://mise.jdx.dev/shell-setup.html), mise warns when an `auto = true` provider is stale, naming each provider and the reason:
+
+text
+
+```
+mise WARN  deps: npm (package-lock.json changed); run `mise deps`
+```
+
+mise checks when you enter the directory, and again at the next prompt after one of those providers' `sources` changes, for example after a `git pull`.
+
+To be reminded while a provider stays stale, set [`status.deps_stale_reminder`](https://mise.jdx.dev/configuration/settings.html#status.deps_stale_reminder) to an interval. The warning then repeats at the first prompt after that much time, until you run `mise deps`:
+
+```
+[settings]
+status.deps_stale_reminder = "1h"
+```
+
+This warning never runs a [`skip_if`](#skip-if) command, so it leaves out providers that have one.
+
+To turn the warning off, set [`status.show_deps_stale`](https://mise.jdx.dev/configuration/settings.html#status.show_deps_stale) to `false`:
+
+```
+[settings]
+status.show_deps_stale = false
+```
+
+## How freshness is checked [​](#freshness-checking)
+
+A provider is fresh when its required outputs exist and nothing it tracks has changed since its last successful run: the contents of its `sources`, and its effective command (the `run` string, shell, `env`, and `dir`). Otherwise it is stale and mise runs it.
+
+- A provider with sources is stale on its first run.
+- An optional output must keep existing once mise has seen it.
+- A virtual environment that mise creates, for example with `python.uv_venv_auto`, keeps each provider that tracks it stale until that provider runs.
+- A custom provider with outputs but no sources is fresh while its outputs exist; editing its command alone does not rerun it.
+- A provider with neither sources nor outputs runs every time.
+
+mise does not check installed packages one by one, look for newer upstream releases, or notice when an untracked external package cache is removed. List the input files a command's result depends on in `sources`. It keeps this state in `$MISE_STATE_DIR/deps/`, not in the project, and stores hashes, not the command or environment values.
+
+To see the decision, or what would run, use:
+
+sh
+
+```
+mise deps install npm --explain
+mise deps install --dry-run
+```
+
+`--explain` exits 0 only when the provider is fresh. It exits non-zero when the provider is stale or inactive (for example, its lockfile is missing), so it can serve as a CI check. To run a provider whose files changed outside the tracked state, pass `--force`.
+
+### Ask a command with `skip_if` [​](#skip-if)
+
+Set `skip_if` when the package manager can tell better than files whether anything is missing, such as for packages installed outside the project:
+
+```
+[deps.bundler]
+auto = true
+skip_if = "bundle check --dry-run"
+```
+
+If the command exits 0, the provider is fresh; any other exit status makes it stale, and mise runs it. The exit status alone decides: `sources`, `outputs`, changes to the command or its runtime, and whether the provider has run before are not considered. So a new worktree with everything installed skips the install, and deleted packages are installed again.
+
+The command runs with the same shell, directory, environment, and `timeout` as `run`. Its output is discarded and it gets no stdin. A command that cannot start or times out is an error, and so is a shell that is itself killed by a signal. A signal that ends a process inside the command reaches mise as the shell's exit status. `--force` runs the provider without checking.
+
+With `auto = true` the check runs before every `mise run` and `mise exec`, so keep it fast. `--explain` and `--dry-run` run it too, so it should only look and not change anything.
+
+In a real run, a provider with `depends` runs its check after the providers it depends on, so the check can rely on what they install. Previews run none of them: `--dry-run` leaves the check until then if any of them would run, and `--explain` checks against the files as they are now. Previews install no tools either, and mise warns if some are missing, since the check may answer differently once they are installed.
+
+An interrupted check (Ctrl-C, or an exit status of 130) stops with an error instead of running `run`.
+
+## Monorepos [​](#monorepos)
+
+By default, `mise deps` runs only the providers defined in the current project's config files, plus any in your global config. To run the providers of every explicitly configured monorepo root, pass `--monorepo`:
+
+```
+monorepo_root = true
+
+[monorepo]
+config_roots = ["apps/*", "packages/*"]
+```
+
+sh
+
+```
+mise deps --monorepo
+```
+
+This requires explicit [`[monorepo].config_roots`](https://mise.jdx.dev/tasks/monorepo.html#explicit-config-roots); mise does not search arbitrary subdirectories for providers. Providers in the monorepo root's config are included too, because that config is part of every selected config root's hierarchy, as with `mise install --monorepo`.
+
+Monorepo provider IDs include their config root, so the same provider can appear in several projects. For example, two uv providers are named `//apps/api:uv` and `//apps/worker:uv`. Use the qualified name with `--only`, `--skip`, or the provider argument:
+
+sh
+
+```
+mise deps --monorepo --only //apps/api:uv
+mise deps install //apps/worker:uv --monorepo
+```
+
+A `depends` entry without a `//` prefix resolves within the same config root, so a provider in `apps/api` with `depends = ["uv"]` depends on `//apps/api:uv`.
+
+When `mise run` runs a task from another config root, such as `mise run //apps/api:build`, the `auto = true` providers of that config root run first, along with those of the project you run it from (the monorepo root when you run it there) and your global config.
+
+For a single nested project, the `dir` option is simpler:
+
+```
+[deps.uv]
+dir = "apps/api"
+```
+
+## Add and remove packages [​](#adding-and-removing-packages)
+
+`mise deps add` and `mise deps remove` run a package manager's add and remove commands, which update the project's manifest, such as `package.json`, and its lockfile. Name each package as `ecosystem:package`:
+
+sh
+
+```
+mise deps add npm:react
+mise deps add npm:@types/react@19
+mise deps add -D npm:vitest        # dev dependency
+mise deps remove npm:lodash
+```
+
+These commands support `npm`, `yarn`, `pnpm`, `bun`, `deno`, `aube`, `dart`, and `flutter`. They install missing tools from `[tools]` first, and they do not need a `[deps]` entry, but they use the provider's `dir` when one is configured. For the other providers, run the package manager directly, for example `mise exec -- uv add httpx`.
+
+## Upgrade project dependencies [​](#upgrade)
+
+Run `mise deps upgrade` in the directory that owns the lockfiles. It finds each pair below, even without a `[deps]` entry, and runs the package manager in the mise environment. Install Bundler, Cargo, Go and uv first if you use them. Each manager uses its own update and release age policy. Go can also update the manifest. To have these updates arrive as pull requests on a schedule, see [update pull requests](https://mise.jdx.dev/dev-tools/upgrade-prs.html).
+
+| Provider | Manifest | Lockfile | Update |
+| --- | --- | --- | --- |
+| `bundler` | `Gemfile` | `Gemfile.lock` | `bundle lock --update` |
+| `cargo` | `Cargo.toml` | `Cargo.lock` | `cargo update` |
+| `npm` | `package.json` | First matching JavaScript lockfile below | Embedded aube |
+| `uv` | `pyproject.toml` | `uv.lock` | `uv lock --upgrade` |
+
+The `npm` provider uses the copy of aube bundled with mise. It updates the first existing lockfile in this order and leaves any others alone.
+
+1. `aube-lock.yaml`
+2. `pnpm-lock.yaml`
+3. `bun.lock` (text format only)
+4. `yarn.lock` (Classic or Berry)
+5. `npm-shrinkwrap.json`
+6. `package-lock.json`
+
+A shared workspace lockfile includes dependencies of the root and its members. With `shared-workspace-lockfile=false`, run the command in each project that owns a lockfile. The update disables lifecycle scripts and pnpmfile hooks and leaves `package.json` and `node_modules` alone. Aube writes npm lockfile version 3 and pnpm lockfile version 9, so older files can change format. Check that your clients support the new format before committing it. For example, npm 6 cannot install from an npm v3 lockfile.
+
+sh
+
+```
+mise deps upgrade --dry-run  # preview matching updates
+mise deps upgrade npm        # update only the JavaScript lockfile
+mise deps upgrade uv         # update only uv.lock
+mise deps upgrade            # update all detected lockfiles
+```
+
+### Go modules [​](#go-modules)
+
+Run `mise deps upgrade go` at the module root to update dependencies of packages and tests. Go can change **both** `go.mod` and `go.sum`, including the Go version and toolchain directives. Both files must already exist. Mise runs with `GOWORK=off` and clears `GOFLAGS` to keep updates in one module. For upgrades in pull requests, local `replace` directives must use relative paths to modules whose `go.mod` files are committed in the same repository.
+
+Select individual modules with `mise deps upgrade go --package github.com/google/uuid`. This uses `go get github.com/google/uuid@upgrade` and allows Go to adjust other modules as required. Repeat `--package` for multiple modules.
+
+Go cannot enforce a release cutoff. If a positive minimum release age applies, mise stops before refreshing any project dependencies. Select a different provider or explicitly disable the cutoff with `mise deps upgrade go --minimum-release-age 0s`.
+
+### Ruby gems [​](#ruby-gems)
+
+Run `mise deps upgrade bundler` to refresh `Gemfile.lock` without installing gems or editing `Gemfile`. To update specific gems and their dependencies, use `mise deps upgrade bundler --package rake --package rack`.
+
+An explicit release cutoff requires Bundler with `bundle lock --cooldown`. Mise rounds the wait up to whole days. Bundler decides which sources the cooldown covers. The Gemfile and gemspecs are executable Ruby, so only run upgrades in projects you trust.
+
+For pull requests, commit the gemspecs for local path gems and their entries in `Gemfile.lock` first. Use relative paths and the default gemspec glob. Commit included Gemfiles and use literal relative paths with `eval_gemfile`. Avoid symlinks in those paths. Unset `BUNDLE_APP_CONFIG` so Bundler uses the project configuration.
+
+### Raise version requirements [​](#raise-version-requirements)
+
+Use `--bump` with a single provider to change the manifest and refresh the lockfile together. Preview the changes first, especially major releases.
+
+sh
+
+```
+mise deps upgrade cargo --bump --dry-run --json
+mise deps upgrade cargo --bump --package phf --package phf_codegen
+mise deps upgrade npm --bump --package typescript --minimum-release-age 7d
+```
+
+mise checks workspace members and the root. A bare Cargo requirement stays as written when it accepts the latest stable release. Otherwise mise uses the compatible series, such as `2` or `0.5`. Exact npm pins stay exact. Simple `^` and `~` ranges keep their operator and precision. Compound ranges, git, path and workspace references stay untouched. mise skips packages with multiple Cargo aliases in one manifest. npm workspace-wide bumps need a shared lockfile. npm also checks simple overrides and resolutions. Use `--age-exclude NAME` for individual crates.io exceptions. Without `--bump`, `mise deps upgrade cargo --package serde` limits the lockfile refresh to that crate and required transitive changes. A plain `mise upgrade --deps --bump` still bumps only tool requirements.
+
+### Limit release age [​](#limit-release-age)
+
+To give new releases a week to settle, run `mise deps upgrade --minimum-release-age 7d`. The same flag works with `mise upgrade --deps`, including in PR mode. Without the flag, each package manager keeps its own defaults.
+
+- uv receives an absolute `--exclude-newer` date. Embedded aube uses strict minimum release age in minutes, rounded up. Package manager exclusions still apply. Both resolvers may choose an older release if an existing pin is younger than the cutoff.
+- With Cargo 1.97 or newer, mise resolves into a temporary lockfile. It checks new registry entries, including transitive dependencies, against crates.io and asks Cargo to resolve again with an eligible version when necessary. If that fails, a new external source is unverifiable or publication data is missing, mise keeps the previous Cargo.lock and reports the error. Existing pins can stay in place.
+
+Run this at the workspace root. A member's old lockfile can still exist even when the package manager would update the parent's lockfile. mise checks the workspace before each update and refuses that case. For uv, this requires `uv workspace dir`. An explicit upgrade overrides `UV_FROZEN`, `UV_LOCKED`, `UV_PROJECT` and `UV_WORKING_DIR` for the uv commands.
+
+The command skips missing pairs unless you name that manager. It runs the commands in order and stops on the first failure. Earlier changes stay in the working tree. The update does not run install providers or record install state. Wait for the upgrade to finish before running `mise deps`, and check that the provider directory and any uv environment overrides target the same project.
+
+To update project tools and packages together, use `mise upgrade --deps`. Add `--bump` to also update tool requests in `mise.toml`. To put the changes in [one GitHub pull request](https://mise.jdx.dev/dev-tools/mise-lock.html#upgrade-pull-requests) after the project's test task passes:
+
+sh
+
+```
+mise upgrade --bump --deps --pr --pr-verify test
+```
+
+### Open a pull request for one provider [​](#pull-requests)
+
+`mise deps upgrade --pr` opens a pull request for any provider, including the `docker` and `github-actions` providers and `--bump`, which `mise upgrade --deps` does not run. Each provider gets its own branch, `mise/deps-<provider>`, so separate updates can land separately:
+
+sh
+
+```
+mise deps upgrade github-actions --minimum-release-age 7d --pr
+mise deps upgrade docker --minimum-release-age 7d --pr
+mise deps upgrade cargo --bump --package serde --pr --pr-branch mise/deps-serde
+mise deps upgrade --pr      # every detected lockfile, on mise/deps
+```
+
+The commit holds only the files that update owns: the lockfile, the files a custom provider declares, the manifests `--bump` raises, or the workflows, Dockerfiles and `actions.lock` the CI providers edit. A change to any other tracked file stops the pull request, and a new file the update does not own is left out. Because `git status` cannot show changes to a file the index marks `assume-unchanged` or `skip-worktree`, the command refuses to run while any file carries those flags. The tools mise runs for the update do not see GitHub token variables, so the token that publishes the pull request stays with mise, and a branch that already has an open pull request against another base is left alone. For `--bump` and the `docker` and `github-actions` providers, the description lists each package or reference that moved; a plain lockfile refresh lists the files.
+
+As with `mise upgrade --pr`, the checkout is left as it was, a later run force-pushes the branch and updates the open pull request or closes it once everything its commit changed is already on the base branch, a branch with your own commits on it is left alone until you delete it, and `--pr-base`, `--pr-title` and `--pr-verify` work the same way. The command needs a clean working tree and a GitHub token.
+
+### Docker images [​](#docker-images)
+
+Run `mise deps upgrade docker` to pin or refresh digests for public Docker Hub and GitHub Container Registry images. This explicit provider looks for literal `FROM` images and `# syntax=` directives in Dockerfiles, together with job containers and services in GitHub workflows. It skips build stages, variables and other registries.
+
+sh
+
+```
+mise deps upgrade docker --dry-run --json
+mise deps upgrade docker --package alpine --bump --minimum-release-age 7d
+mise deps upgrade docker --exclude-path tests --exclude-package postgres:16
+```
+
+By default, mise keeps the tag. On Docker Hub, `--bump` can also advance numeric tags with the same number of components and date tags with the same codename. Ubuntu LTS tags stay on the LTS series. Repeat `--package` with an image name or `name:tag` to limit the scan. An image without a tag uses `latest` to resolve its digest.
+
+With a release cutoff, mise checks the Docker Hub tag push time or the GitHub package version creation time. Reading GitHub package versions can require a token with package read access. If mise cannot verify the date, the preview marks the update as `deferred` and keeps the current reference. Use `--age-exclude` to exempt a specific image.
+
+### GitHub Actions [​](#github-actions)
+
+Use `mise deps upgrade github-actions` to update GitHub Actions, reusable workflows and composite actions. This explicit provider uses [arbitre](https://github.com/jdx/arbitre) to verify existing pins, choose releases and write commit SHAs with version comments. It honors the `update` policy in the project's `.github/arbitre.yaml` (or `.github/arbitre.yml`), and reads the older `jactionlint.yaml` name when no arbitre file exists. The policy file must not be a symlink, and the upgrade stops if it changes before mise writes the new pins. If the repository tracks `.github/workflows/actions.lock`, mise also runs GitHub's standalone `gh-actions-lock` to refresh and verify it while preserving SHA pins.
+
+sh
+
+```
+mise use arbitre gh-actions-lock
+mise deps upgrade github-actions --dry-run --json
+mise deps upgrade github-actions --bump --package actions/checkout --minimum-release-age 7d
+```
+
+Run from the repository root with Git and GitHub access. By default mise holds back changes between known major versions. Use `--bump` to include them. Repeat `--package` or `--exclude-package` with exact action names to narrow the update. `--age-exclude owner/repo` waives the cooldown for that repository. arbitre takes release ages in whole days, so mise rounds up. Unverified references stop the upgrade. A preview runs the resolver in a temporary repository and leaves your files alone.
+
+WARNING
+
+arbitre is the new name of jactionlint. When only `jactionlint` is installed, mise still runs it and prints a deprecation warning; run `mise use arbitre` to switch.
+
+### Upgrade another ecosystem [​](#upgrade-another-ecosystem)
+
+A project can register its own upgrade command. For a Mix project whose dependency declarations are self-contained in `mix.exs`, add this to the project's `mise.toml` and run `mise deps upgrade hex` with Mix installed.
+
+```
+[deps.hex.upgrade]
+files = ["mix.exs", "mix.lock"]
+run = "mix deps.update --all"
+```
+
+Mise runs the command in the mise environment in a temporary directory containing copies of the listed files. List existing UTF-8 files relative to the project root, including any configuration the command reads. Symlinks are rejected. Only changes to those files are copied back after success. The shell variable `MISE_DEPS_ROOT` points to the real project directory for locating scripts. Use trusted code. The temporary directory doesn't prevent commands from accessing other files or the network.
+
+The upgrade is separate from installation. It runs with `mise deps upgrade` and `mise upgrade --deps` at this project root, including in PR mode, where all listed files must be committed. `--dry-run` prints the command. If a custom `yarn`, `pnpm`, `bun` or `aube` upgrade lists both `package.json` and the detected lockfile, it takes precedence over automatic npm upgrades. Use `mise deps upgrade npm` to select embedded aube explicitly. Other providers must have disjoint file lists.
+
+A shell refresh cannot select packages, bump individual requirements or enforce a release cutoff. Mise rejects those options before running it. Use the `disable` list under `[deps]` in project or global configuration to skip a custom upgrade. Upgrade templates can use `vars`, `env` and `get_env`. Mise filters GitHub credentials from the template environment and disables `exec()` during discovery, including in dry runs.
+
+### Plan individual upgrades [​](#plan-individual-upgrades)
+
+When an ecosystem supports package selection or release dates, replace `run` with two commands. Both run in the mise environment and receive a JSON request on standard input. Each starts with a fresh copy of the listed files. The project supplies the two scripts in this example.
+
+```
+[deps.hex.upgrade]
+files = ["mix.exs", "mix.lock"]
+plan = 'python3 "$MISE_DEPS_ROOT/scripts/hex.py" plan'
+apply = 'python3 "$MISE_DEPS_ROOT/scripts/hex.py" apply'
+```
+
+Run `mise deps upgrade hex --bump --package ecto --dry-run --json` to see selected changes. The planner receives a request like this one.
+
+json
+
+```
+{
+  "version": 1,
+  "provider": "hex",
+  "files": ["mix.exs", "mix.lock"],
+  "bump": true,
+  "packages": ["ecto"],
+  "cutoff": null,
+  "changes": []
+}
+```
+
+The planner should respect the current requirements unless `bump` is true. An empty `packages` list selects all packages. Print a JSON array to standard output and send diagnostics to standard error. Each file and package pair may appear once. Use strings for the current and proposed versions.
+
+json
+
+```
+[
+  {
+    "path": "mix.exs",
+    "name": "ecto",
+    "from": "~> 3.12",
+    "to": "~> 3.13",
+    "breaking": false,
+    "published_at": "2025-05-01T00:00:00Z"
+  }
+]
+```
+
+Mise filters by exact package name and the inclusive `cutoff` timestamp. When there is a cutoff, every selected proposal needs a `published_at` timestamp. `breaking` defaults to false. The provider decides version ordering and compatibility and must also enforce the cutoff on any transitive updates it makes.
+
+Without `--dry-run`, mise sends the same request to `apply` with only the selected proposals in `changes`. Apply those changes and refresh the lockfile. Exit nonzero on failure. Mise skips `apply` for an empty selection. After `apply`, mise plans again: a change the planner proposes again from the same file, package and current version, to any version, is one `apply` did not make, and the update fails, so plan from the files as they are. A combined `mise upgrade --deps` requests a refresh with `bump` set to false, including in PR mode.
+
+### Share a provider as a plugin [​](#share-a-provider-as-a-plugin)
+
+An installed vfox plugin can provide the same two operations. Configure it by its local plugin name in the project. This example assumes you installed a plugin named `mix-updates` that implements both hooks.
+
+```
+[deps.hex.upgrade]
+files = ["mix.exs", "mix.lock"]
+plugin = "mix-updates"
+```
+
+Run `mise deps upgrade hex --dry-run --json` to inspect the proposals, then `mise deps upgrade hex --package ecto` to apply one. Mise never installs a plugin just because an upgrade mentions it.
+
+The plugin receives [the same request](#plan-individual-upgrades) as a Lua table. Each hook runs in its own process in a fresh copy of the project files. Return an array of changes from `hooks/deps_upgrade_plan.lua`. An empty table means there is nothing to upgrade.
+
+lua
+
+```
+function PLUGIN:DepsUpgradePlan(ctx)
+    -- Project-specific code reads files and checks the package registry.
+    return require("mix").plan(ctx.files, ctx.bump, ctx.cutoff)
+end
+```
+
+In `hooks/deps_upgrade_apply.lua`, write only the selected changes, resolve the lockfile and return `true`. Raise an error or return `false, message` to abort. The example assumes the plugin supplies its own `mix` module.
+
+lua
+
+```
+function PLUGIN:DepsUpgradeApply(ctx)
+    return require("mix").apply(ctx.changes, ctx.cutoff)
+end
+```
+
+## Full-stack example [​](#example-full-stack-project)
+
+This example assumes a repository with npm and uv projects at its root, both lockfiles committed, Prisma installed as a project dependency, and an npm `codegen` script:
+
+mise.toml
+
+```
+[settings]
+experimental = true
+
+[tools]
+node = "24"
+python = "3.14"
+uv = "latest"
+
+[deps.npm]
+auto = true
+
+[deps.uv]
+auto = true
+
+[deps.prisma]
+auto = true
+depends = ["npm"]
+sources = ["prisma/schema.prisma", "package-lock.json"]
+outputs = ["node_modules/.prisma/"]
+run = "npx --no-install prisma generate"
+
+[deps.frontend-codegen]
+depends = ["npm"]
+sources = ["schema.graphql", "codegen.ts", "package-lock.json"]
+outputs = ["src/generated/"]
+run = "npm run codegen"
+```
+
+`mise deps` runs stale `npm` and `uv` providers in parallel. `prisma` and `frontend-codegen` wait for `npm` and can then run in parallel with each other. `frontend-codegen` has no `auto = true`, so it runs only when you run `mise deps`, not before every `mise exec` or task.
+
+For every flag, see [`mise deps`](https://mise.jdx.dev/cli/deps.html), [`mise deps install`](https://mise.jdx.dev/cli/deps/install.html), [`mise deps add`](https://mise.jdx.dev/cli/deps/add.html), and [`mise deps remove`](https://mise.jdx.dev/cli/deps/remove.html).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/dev-tools/deps.md)
+
+Last updated:
+
+Pager
+
+[Previous pageWorkspace project graph (experimental)](https://mise.jdx.dev/tasks/workspace-graph.html)
+
+[Next pageOpenTelemetry (experimental)](https://mise.jdx.dev/tasks/opentelemetry.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)
