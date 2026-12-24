@@ -1,5 +1,5 @@
-woodpecker	clone	success
-woodpecker	postgres	success
-woodpecker	lint	success
-woodpecker	test-cli	success
-woodpecker	test-web	failure
+woodpecker	clone	success	1790000000	1790000042
+woodpecker	postgres	success	1790000042	1790000084
+woodpecker	lint	success	1790000084	1790000126
+woodpecker	test-cli	success	1790000126	1790000168
+woodpecker	test-web	failure	1790000168	1790000210

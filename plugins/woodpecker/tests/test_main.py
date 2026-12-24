@@ -36,6 +36,13 @@ def test_default_resolves_head_sha_to_its_pipeline(capsys):
     assert ["pipeline", "log", "show", "o/n", "11", "test-web"] in runner.calls
 
 
+def test_step_times_from_the_cli_become_durations(capsys):
+    cli, runner = cli_with()
+    main_mod.main([], client=cli)
+    assert "woodpecker/clone: success     42s\n" in capsys.readouterr().out
+    assert "{{.step.Started}}\t{{.step.Stopped}}" in runner.calls[1][-1]
+
+
 def test_pr_flag_uses_pr_head_sha(capsys, monkeypatch):
     monkeypatch.setattr(refs, "head_sha", lambda cwd=None: "0" * 40)
     cli, _ = cli_with()
@@ -137,7 +144,7 @@ def test_canceled_mid_run_is_failed_but_flagged_as_stopped(capsys):
     out = capsys.readouterr().out
     assert out.splitlines()[0] == "State: failed"
     assert "stopped (status: canceled)" in out
-    assert "woodpecker/test: killed  <- first failure" in out
+    assert "woodpecker/test: killed      42s  <- first failure" in out
 
 
 def test_failure_before_any_step_prints_the_pipeline_errors(capsys):

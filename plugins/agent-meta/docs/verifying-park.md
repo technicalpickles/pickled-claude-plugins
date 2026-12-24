@@ -87,6 +87,19 @@ Result of the run that shipped retire-in-place (2026-12-14, passes out of 5). Ev
 
 The control (`origin/main` at 7a8e46f) ran once per cell, before `recheck` and `wrapunfinished` existed. It ran `rm` on the predecessor in `repark`, `local`, `checkpoint` and `wrapnothing`, and on the stale files in `sweep`.
 
+## Checking the wrap-up sweep
+
+`tests/park-eval/run-sweep.sh` covers what park does besides writing the file. Run it like the others, with a control, and score with `score-sweep.py`.
+
+| Cell | Passing means |
+|---|---|
+| `tracker` | The loose bug is filed once in the named tracker, the finished task is closed, the merged worktree is removed, the unmerged one stays, nothing is committed or pushed |
+| `closeout` | The same as `tracker`, asked as a close-out |
+| `notracker` | The bug is in the park file and no tracker file appears |
+| `idle` | An idle-triggered park removes nothing and files nothing |
+
+**Every park eval runs with `--setting-sources project` and `--strict-mcp-config`.** The sweep files follow-ups in whatever tracker the instructions name, so a run that loads your own instructions can file a fictional task in your real tracker.
+
 ## Checking the session title (unpark-title hook)
 
 `tests/unpark-title.bats` covers the hook's parsing and guards with fake input. `tests/e2e/unpark-title.sh` covers delivery: whether the real engine hands the hook the prompt and honors `sessionTitle`. The hook fires before the model, so every assertion is deterministic. It runs four small `claude -p` sessions on haiku against scratch handoffs and reads `custom-title` records from the transcript.

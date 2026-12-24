@@ -9,7 +9,7 @@ Plugin for working with [Woodpecker CI](https://woodpecker-ci.org): find out why
 
 ## Helper
 
-- **`woodpecker-snapshot`**: Python script (stdlib only) that drives `woodpecker-cli` to print one block: the pipeline's state, each step's state, and the first failed step's log tail. The first line is always `State: <state>`, one of passed, failed, running, queued, blocked, no pipeline, unreachable, unauthorized, not set up, or unknown. It also lists other pipelines for the same commit (a push and a `pull_request` run share one), and for a pipeline that failed before any step, the errors the server recorded. Invoked from the skill with `bash "${CLAUDE_PLUGIN_ROOT}/scripts/woodpecker-snapshot"`.
+- **`woodpecker-snapshot`**: Python script (stdlib only) that drives `woodpecker-cli` to print one block: the pipeline's state, each step's state and duration, and the first failed step's log tail. The first line is always `State: <state>`, one of passed, failed, running, queued, blocked, no pipeline, unreachable, unauthorized, not set up, or unknown. It also lists other pipelines for the same commit (a push and a `pull_request` run share one), and for a pipeline that failed before any step, the errors the server recorded. Invoked from the skill with `bash "${CLAUDE_PLUGIN_ROOT}/scripts/woodpecker-snapshot"`.
 
 ## Tool routes
 
