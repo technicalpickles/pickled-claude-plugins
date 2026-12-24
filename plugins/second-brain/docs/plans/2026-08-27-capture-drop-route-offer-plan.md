@@ -1,7 +1,5 @@
 # Capture: Drop the Per-Note Routing Offer Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Remove the per-note "want me to route it?" question from `second-brain:capture`, since `process-inbox` already owns routing.
 
 **Architecture:** Single-file prose edit to `plugins/second-brain/skills/capture/SKILL.md` in the `pickled-claude-plugins` repo — no code, no tests, no `description:` change. Design is fully specified in `plugins/second-brain/docs/plans/2026-08-27-capture-drop-route-offer-design.md`; this plan just sequences the edit, verification, version bump, and PR.

@@ -1,7 +1,5 @@
 # stay-on-target Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Create a Claude Code plugin that enforces intentional, focused development through clarification, planning, verification, and scope drift detection.
 
 **Architecture:** SessionStart hook injects modular behavioral instructions. Each behavior is a separate markdown file composed at runtime by a shell script. Skills provide handoff document mechanics.

@@ -1,7 +1,5 @@
 # Working with Buildkite Builds - Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Rename monitoring-buildkite-builds to working-with-buildkite-builds and add a workflow for reproducing build failures locally.
 
 **Architecture:** Rename skill directory, update frontmatter, add new workflow section to SKILL.md, create new reference document for Buildkite environment variables.

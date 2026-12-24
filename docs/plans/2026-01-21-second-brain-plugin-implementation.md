@@ -1,7 +1,5 @@
 # Second Brain Plugin Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Create a reusable `second-brain` plugin for Obsidian vault integration and knowledge capture.
 
 **Architecture:** Plugin provides skills (tool mechanics + methodology references) and commands (setup, insight, distill-conversation, process-daily, link-project). Configuration layered across global, vault, and repo levels.

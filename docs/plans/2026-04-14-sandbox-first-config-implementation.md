@@ -1,7 +1,5 @@
 # Sandbox-First Config Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Add configurable `skip_failure_requirement` to the sandbox-first plugin so known-broken-in-sandbox commands can use `dangerouslyDisableSandbox: true` without a prior sandboxed failure.
 
 **Architecture:** A new `config.py` module handles loading and merging config from two JSON files (user-level and project-level). The checker gains a `command_matches_skip_list()` function and calls it before the transcript check. The CLI resolves config paths from env vars and passes them through.

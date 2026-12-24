@@ -1,14 +1,12 @@
 # claude.ai Skills Structure Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Move the existing `vault-capture` claude.ai-skill work out of a bare top-level `claude-ai-skills/` directory and into a repeatable, per-plugin convention (`plugins/{name}/claude-ai-skills/{skill}/`), backed by one shared build script and a porting guide.
 
 **Architecture:** claude.ai-skill ports live inside the Claude Code plugin they're derived from, as a sibling to that plugin's `skills/`/`hooks/` directories. They are not Claude Code plugin skills themselves (no `plugin.json` entry, not installable via `/plugin`). One shared script at the repo root builds any plugin's port into an uploadable zip, replacing per-directory `build.sh` copies. A new doc explains the convention and gives a checklist for distinguishing a straight port (no tool/CLI/MCP/filesystem dependency in the source skill) from an adapted port (needs a capability-gap pass).
 
 **Tech Stack:** Bash (`scripts/*.sh`, existing repo convention), Markdown (`SKILL.md`, docs), `zip`.
 
-**Spec:** [`docs/superpowers/specs/2026-09-11-claude-ai-skills-structure-design.md`](../specs/2026-09-11-claude-ai-skills-structure-design.md)
+**Spec:** [`docs/specs/2026-09-11-claude-ai-skills-structure-design.md`](../specs/2026-09-11-claude-ai-skills-structure-design.md)
 
 ## Global Constraints
 

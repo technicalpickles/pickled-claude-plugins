@@ -1,7 +1,5 @@
 # Buildkite Plugin Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Create a `buildkite` Claude Code plugin that consolidates buildkite skills from ci-cd-tools and adds a PreToolUse hook to enforce bktide tool preferences.
 
 **Architecture:** New plugin in the pickled-claude-plugins monorepo. Shell hook reads YAML config, intercepts specific `bk` subcommands via regex, blocks or warns. Skills moved from ci-cd-tools as-is with minor SKILL.md updates.

@@ -48,4 +48,4 @@ printf -- '---\nname: crit\ndescription: Stand-in for crit. Use when asked to re
 - The hook matches `crit:crit` exactly. A bare `crit` skill name does not trigger it, so the stand-in plugin must be named `crit` with a skill named `crit`.
 - A silent exit leaves no hook record. A missing row for `nudge-quiet` is the pass, so check the other hooks' rows appear to confirm the transcript is intact.
 - Reading tailscaled status needs the sandbox bypass. `claude` runs need it anyway.
-- Installed plugins (second-brain, superpowers, pstack and others) also fire their SessionStart hooks in these runs. Filter `hooks` by `nudge-tailscale`.
+- Installed plugins (second-brain, pstack and others) also fire their SessionStart hooks in these runs. Filter `hooks` by `nudge-tailscale`.

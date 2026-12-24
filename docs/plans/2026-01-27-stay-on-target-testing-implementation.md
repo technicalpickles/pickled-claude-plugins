@@ -1,7 +1,5 @@
 # stay-on-target Testing Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Create a `/self-test` command that validates stay-on-target behaviors by running scenarios against bktide and grading with a REVIEWER subagent.
 
 **Architecture:** Command reads scenarios from markdown files, dispatches TEST subagents (baseline + treatment), then REVIEWER subagent grades responses. Results written inline + to file.

@@ -83,7 +83,7 @@ These retrospectives follow the **TDD approach for skills**:
 2. **GREEN**: Improve skill and verify with pressure tests
 3. **REFACTOR**: Close remaining loopholes iteratively
 
-See [testing-skills-with-subagents](https://github.com/anthropics/superpowers/skills/testing-skills-with-subagents) for full methodology.
+Run the RED and GREEN steps against fresh subagents, so the skill text is the only thing that changes between them.
 
 ## Using These Retrospectives
 

@@ -1,7 +1,5 @@
 # Note Routing System Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Add intelligent routing to second-brain plugin that discovers actual vault structure and suggests destinations with confidence levels and explanations.
 
 **Architecture:** New routing reference (`references/routing.md`) defines the discovery and matching algorithm. Existing commands (`insight.md`, `distill-conversation.md`) are updated to use this reference. New standalone `route.md` command enables routing notes already in inbox.
