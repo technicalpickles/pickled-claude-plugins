@@ -95,17 +95,18 @@ if [ -n "$until_re" ] && [[ "$prev" =~ $until_re ]]; then
   exit 0
 fi
 
-# Back off by one interval per tick up to --max-interval (integers only).
-step="$interval"
+# With --max-interval (integers only), wait an eighth of the time watched so far,
+# so a change is noticed late in proportion to how long it took.
 wait_secs="$interval"
 
 ticks=0
 while true; do
-  sleep "$wait_secs"
-  if [ "$max_interval" -gt 0 ] && [ "$wait_secs" != "$max_interval" ]; then
-    wait_secs=$((wait_secs + step))
+  if [ "$max_interval" -gt 0 ]; then
+    wait_secs=$((SECONDS / 8))
+    [ "$wait_secs" -ge "$interval" ] || wait_secs="$interval"
     [ "$wait_secs" -le "$max_interval" ] || wait_secs="$max_interval"
   fi
+  sleep "$wait_secs"
 
   cur="$(run_probe)"
   rc=$?
