@@ -149,3 +149,38 @@ EOS
   [[ "${lines[1]}" == "test: changed: hits=0 -> hits=1" ]]
   [ "${#lines[@]}" -eq 2 ]
 }
+
+# Makes every sleep instant and logs how long it would have been.
+log_sleeps() {
+  mkdir -p "$WORK/bin"
+  printf '#!/usr/bin/env bash\necho "$1" >> "%s/sleeps"\n' "$WORK" > "$WORK/bin/sleep"
+  chmod +x "$WORK/bin/sleep"
+  export PATH="$WORK/bin:$PATH"
+}
+
+@test "without --max-interval the gap never changes" {
+  log_sleeps
+  probe="$(make_static_probe)"
+  run bash "$SCRIPT" --probe "$probe" --interval 60 --max-ticks 4
+  [ "$status" -eq 0 ]
+  [ "$(tr '\n' ' ' < "$WORK/sleeps")" = "60 60 60 60 " ]
+}
+
+@test "with --max-interval the gap follows time watched, not the number of reads" {
+  log_sleeps
+  probe="$(make_static_probe)"
+  run bash "$SCRIPT" --probe "$probe" --interval 10 --max-interval 120 --max-ticks 4
+  [ "$status" -eq 0 ]
+  [ "$(tr '\n' ' ' < "$WORK/sleeps")" = "10 10 10 10 " ]
+}
+
+# bash starts SECONDS from the environment, which fakes a watch already this old.
+@test "the gap grows with time watched and stops at --max-interval" {
+  log_sleeps
+  probe="$(make_static_probe)"
+  run env SECONDS=408 bash "$SCRIPT" --probe "$probe" --interval 10 --max-interval 120 --max-ticks 1
+  [ "$(cat "$WORK/sleeps")" -eq 51 ]
+  rm "$WORK/sleeps"
+  run env SECONDS=5000 bash "$SCRIPT" --probe "$probe" --interval 10 --max-interval 120 --max-ticks 1
+  [ "$(cat "$WORK/sleeps")" -eq 120 ]
+}

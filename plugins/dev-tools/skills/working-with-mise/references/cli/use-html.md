@@ -1,109 +1,135 @@
----
-title: "mise use | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
-
 # `mise use` [​](#mise-use)
 
-- **Usage**: `mise use [FLAGS] [TOOL@VERSION]…`
-- **Aliases**: `u`
-- **Source code**: [`src/cli/use.rs`](https://github.com/jdx/mise/blob/main/src/cli/use.rs)
+- **Usage:** `mise use [FLAGS] [TOOL@VERSION]…`
+- **Aliases:** `u`
+- **Effect:** modifies state
+- **Source code:** [`src/cli/use.rs`](https://github.com/jdx/mise/blob/main/src/cli/use.rs)
 
-Installs a tool and adds the version to mise.toml.
+Install a tool and add it to configuration
 
-This will install the tool version if it is not already installed. By default, this will use a `mise.toml` file in the current directory.
+Installs missing tool versions and records the requests in a config file. By default, mise selects the nearest directory with a supported config and writes to its lowest-precedence file, such as `mise.toml` rather than `mise.local.toml`. If no project config exists, it creates one in the current directory. Run from your home directory, it writes to the global config.
 
-In the following order:
+Use `--path` for an explicit file or directory, `--global` for personal defaults, or `--env` to write `mise.ENV.toml` in the current directory (an existing `.mise.ENV.toml` is used instead). If you pass more than one, the last one wins.
 
-- If `--global` is set, it will use the global config file.
-- If `--path` is set, it will use the config file at the given path.
-- If `--env` is set, it will use `mise.<env>.toml`.
-- If `MISE_DEFAULT_CONFIG_FILENAME` is set, it will use that instead.
-- If `MISE_OVERRIDE_CONFIG_FILENAMES` is set, it will the first from that list.
-- Otherwise just "mise.toml" or global config if cwd is home directory.
-
-Use the `--global` flag to use the global config file instead.
+See <https://mise.jdx.dev/configuration.html#target-file-for-write-operations> for filename overrides and config precedence. The change takes effect in an activated shell at its next prompt, and immediately in `mise exec` commands.
 
 ## Arguments [​](#arguments)
 
-### `[TOOL@VERSION]…` [​](#tool-version)
+- **`<TOOL@VERSION>`** — Tool to add to the config file, such as node@24, cargo:ripgrep@latest, or npm:prettier@3
 
-Tool(s) to add to config file
+  Without a version, mise requests `latest` but reuses the newest installed version. Write `@latest` to install the newest release; in locked mode the lockfile still decides. With --pin it writes the resolved version. Tool options can also be set inline:
 
-e.g.: node@20, cargo:ripgrep@latest npm:prettier@3 If no version is specified, it will default to @latest
-
-Tool options can be set with this syntax:
-
-```
-mise use ubi:BurntSushi/ripgrep[exe=rg]
-```
+  ```
+  mise use "cargo:ripgrep[features=pcre2]"
+  ```
 
 ## Flags [​](#flags)
 
-### `-e --env <ENV>` [​](#e-env-env)
+- **`-e --env <ENV>`** — Write mise.\<ENV>.toml in the current directory, or .mise.\<ENV>.toml if that exists
 
-Create/modify an environment-specific config file like .mise.<env>.toml
+  Not the same as the global -E, which only chooses which config files are loaded.
+- **`-f --force`** — Reinstall even if already installed
+- **`-g --global`** — Write to the global config instead of the project config
 
-### `-f --force` [​](#f-force)
+  Updates the global config file that already declares the tool, otherwise the file set by the `write_targets.tools` setting, otherwise \~/.config/mise/config.toml.
+- **`-j --jobs <JOBS>`** — Number of jobs to run in parallel (default: the `jobs` setting)
 
-Force reinstall even if already installed
+  **Environment Variable:** `MISE_JOBS`
+- **`-n --dry-run`** — Show what would change without changing anything
+- **`-p --path <PATH>`** — Write to this config file, or to the config file in this directory
 
-### `-g --global` [​](#g-global)
+  For a directory, mise picks the file by the usual write-target rules.
+- **`--override`** — Write to the global override file, `config.override.toml`
 
-Use the global config file (`~/.config/mise/config.toml`) instead of the local one
+  The override file outranks all project config. With `--env`, writes `config.<ENV>.override.toml` instead. See <https://mise.jdx.dev/configuration.html#override-file>
+- **`--dry-run-code`** — Like --dry-run, but exit with code 1 if there are changes to make
 
-### `-j --jobs <JOBS>` [​](#j-jobs-jobs)
+  Use it in scripts that check whether tools need to be added or removed.
+- **`--fuzzy`** — Write the version as requested, such as `20` for node@20
 
-Number of jobs to run in parallel [default: 4]
+  This is the default unless the `pin` setting is on.
+- **`--minimum-release-age <MINIMUM_RELEASE_AGE>`** — Only install versions released before this date or older than this duration
 
-### `-n --dry-run` [​](#n-dry-run)
+  Supports absolute dates such as "2024-06-01" and relative durations such as "90d" or "1y".
+- **`--pin`** — Write the resolved version, such as `20.19.5` for node@20
 
-Perform a dry run, showing what would be installed and modified without making changes
+  If the request exactly matches an available release, mise uses that release rather than an installed version that only matches it as a prefix. Write `prefix:` before the version, as in `node@prefix:20`, to force prefix matching. Make this the default with the `pin` setting ( `MISE_PIN=1`).
 
-### `-p --path <PATH>` [​](#p-path-path)
+  To record exact versions without editing mise.toml, use a lockfile: <https://mise.jdx.dev/dev-tools/mise-lock.html>
+- **`--raw`** — Connect the install commands' stdin, stdout, and stderr to the terminal
 
-Specify a path to a config file or directory
+  Implies `--jobs=1`.
+- **`--remove <TOOL>`** — Remove these tools from the config file
+- **`-h --help`** — Print help
+- **`--postinstall <COMMAND>`** — Command to run after installing this tool
+- **`--tool-option <KEY=VALUE>`** — Set an option for the tool that follows; repeat for several options
 
-If a directory is specified, it will look for a config file in that directory following the rules above.
+  Values use inline tool-option types; unquoted text is a string. Put these flags before the tool they apply to.
 
-### `--fuzzy` [​](#fuzzy)
+## Examples [​](#examples)
 
-Save fuzzy version to config file
-
-e.g.: `mise use --fuzzy node@20` will save 20 as the version this is the default behavior unless `MISE_PIN=1`
-
-### `--pin` [​](#pin)
-
-Save exact version to config file e.g.: `mise use --pin node@20` will save 20.0.0 as the version Set `MISE_PIN=1` to make this the default behavior
-
-Consider using mise.lock as a better alternative to pinning in mise.toml: [https://mise.jdx.dev/configuration/settings.html#lockfile](https://mise.jdx.dev/configuration/settings.html#lockfile)
-
-### `--raw` [​](#raw)
-
-Directly pipe stdin/stdout/stderr from plugin to user Sets `--jobs=1`
-
-### `--remove… <PLUGIN>` [​](#remove-plugin)
-
-Remove the plugin(s) from config file
-
-Examples:
+Choose tools from an interactive selector
 
 ```
-# run with no arguments to use the interactive selector
-$ mise use
-
-# set the current version of node to 20.x in mise.toml of current directory
-# will write the fuzzy version (e.g.: 20)
-$ mise use node@20
-
-# set the current version of node to 20.x in ~/.config/mise/config.toml
-# will write the precise version (e.g.: 20.0.0)
-$ mise use -g --pin node@20
-
-# sets .mise.local.toml (which is intended not to be committed to a project)
-$ mise use --env local node@20
-
-# sets .mise.staging.toml (which is used if MISE_ENV=staging)
-$ mise use --env staging node@20
+mise use
 ```
+
+Use node 24.x in the project config and record the request `24`
+
+```
+mise use node@24
+```
+
+Run a command after installing a tool
+
+```
+mise use --postinstall "mbx setup --defaults" mr-boxington
+```
+
+Give each tool its own postinstall command
+
+```
+mise use --postinstall "corepack enable" node@24 --postinstall "python -m pip install -U pip" python@3.13
+```
+
+Enable a Rust tool option while installing Rust and mbx
+
+```
+mise use --tool-option mr_boxington=true rust mr-boxington
+```
+
+Use node 24.x globally and record the exact version it resolves to
+
+```
+mise use -g --pin node@24
+```
+
+Write mise.local.toml (an existing .mise.local.toml is used instead)
+
+```
+mise use --env local node@24
+```
+
+Write mise.staging.toml, which mise loads when MISE\_ENV=staging
+
+```
+mise use --env staging node@24
+```
+
+## Related documentation [​](#related-documentation)
+
+- [Installing and selecting tools](https://mise.jdx.dev/dev-tools/).
+- [All commands](https://mise.jdx.dev/cli/).
+- [Global flags and argument syntax](https://mise.jdx.dev/cli/#global-flags).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/cli/use.md)
+
+Last updated:
+
+Pager
+
+[Previous pagemise upgrade](https://mise.jdx.dev/cli/upgrade.html)
+
+[Next pagemise vars](https://mise.jdx.dev/cli/vars.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

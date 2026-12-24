@@ -33,6 +33,16 @@ description: Use when a command mentions `av`, Automic Vault or automic-vault, w
 
 The grant is the user's to give, in the app's Settings. Suggest it if they're tired of the prompts.
 
+## Waiting on approval
+
+`av list` and `av inject` can block until a person approves them, not just history reads. Read-only metadata calls such as `av hardeners --json` and `av settings list` return without one.
+
+- Give `av list` a timeout of 60 to 120 seconds.
+- Run `av inject` in the background. A timeout also covers the wrapped command, so it can kill a slow deploy or test run after approval.
+- No answer yet: report "waiting on approval". Don't call it slow or locked.
+- Don't retry in a loop. Each retry is a new request.
+- Looking up the pending request in `av history` needs its own Approval. See [Reading history](#reading-history).
+
 ## Errors
 
 | You see | Cause | Do |
