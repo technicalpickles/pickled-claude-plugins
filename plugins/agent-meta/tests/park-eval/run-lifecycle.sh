@@ -19,7 +19,7 @@ call() { # dir prompt outfile [resume-session]
   local sess=(); [ -n "$sid" ] && sess=(--resume "$sid")
   (cd "$d/work" && timeout 420 claude -p "$prompt" "${sess[@]}" \
       --plugin-dir "$plugin" --plugin-dir "$PLUGINS/second-brain" --add-dir "$d/vault" \
-      --permission-mode acceptEdits --allowedTools "$TOOLS" \
+      --setting-sources project --strict-mcp-config --disallowedTools "Bash(skift:*) Bash(gh:*)" --permission-mode acceptEdits --allowedTools "$TOOLS" \
       --output-format stream-json --verbose < /dev/null > "$d/$out" 2> "$d/$out.err")
 }
 sid_of() { python3 -I -c "

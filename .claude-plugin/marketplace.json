@@ -19,7 +19,7 @@
     {
       "name": "git",
       "source": "./plugins/git",
-      "version": "3.7.2"
+      "version": "3.9.1"
     },
     {
       "name": "ci-cd-tools",
@@ -49,7 +49,7 @@
     {
       "name": "agent-meta",
       "source": "./plugins/agent-meta",
-      "version": "3.8.0"
+      "version": "3.9.0"
     },
     {
       "name": "buildkite",
@@ -118,7 +118,7 @@
     {
       "name": "wait-for-it",
       "source": "./plugins/wait-for-it",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "description": "Turn \"tell me when X happens\" into a zero-token shell watch instead of a prompt loop"
     },
     {
@@ -130,7 +130,7 @@
     {
       "name": "woodpecker",
       "source": "./plugins/woodpecker",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "description": "Investigate failed Woodpecker CI pipelines through woodpecker-cli (state, step states, first failed step log tail) and author .woodpecker.yml"
     },
     {
@@ -151,10 +151,22 @@
       "version": "0.6.0"
     },
     {
+      "name": "picklestack",
+      "source": "./plugins/picklestack",
+      "version": "0.4.0",
+      "description": "Extra principle skills for pstack's poteto-mode, plus a UserPromptSubmit hook that injects an index of them. Additive to pstack; requires pstack"
+    },
+    {
       "name": "discord",
       "source": "./plugins/discord",
       "version": "0.1.0",
       "description": "Read Discord from a local archive and draft messages for the user to send, without automating their account"
+    },
+    {
+      "name": "herdr",
+      "source": "./plugins/herdr",
+      "version": "0.1.0",
+      "description": "Split work into linked side sessions from a Claude session in the Herdr desktop app"
     }
   ]
 }

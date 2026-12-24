@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import List, Optional, Sequence
 
 from . import states
@@ -24,6 +25,26 @@ def clean_tail(log: str, tail: int) -> List[str]:
     return lines[-tail:] if tail > 0 else []
 
 
+def _span(seconds: int) -> str:
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return "%dh%02dm%02ds" % (hours, minutes, seconds)
+    return "%dm%02ds" % (minutes, seconds) if minutes else "%ds" % seconds
+
+
+def _duration(step: Step, now: int) -> str:
+    """How long a step took, or has been running. `-` when the times don't say."""
+    if step.started <= 0:
+        return "-"
+    if step.stopped >= step.started:
+        return _span(step.stopped - step.started)
+    if step.state == "running" and not step.stopped:
+        # Measured against this machine's clock, so skew from the server shows up here.
+        return _span(max(now - step.started, 0)) + " so far"
+    return "-"
+
+
 def format_pipeline(
     repo: str,
     pipeline: Pipeline,
@@ -33,6 +54,7 @@ def format_pipeline(
     tail: int,
     others: Sequence[Pipeline] = (),
     errors: Sequence[str] = (),
+    now: Optional[int] = None,
 ) -> str:
     out = ["State: %s" % assessment.state]
     if assessment.detail:
@@ -54,9 +76,12 @@ def format_pipeline(
 
     if steps:
         out += ["", "Steps:"]
-        for step in steps:
+        now = int(time.time()) if now is None else now
+        labels = ["%s/%s: %s" % (s.workflow, s.name, s.state) for s in steps]
+        width = max(len(label) for label in labels)
+        for step, label in zip(steps, labels):
             mark = "  <- first failure" if step is assessment.first_failed else ""
-            out.append("  %s/%s: %s%s" % (step.workflow, step.name, step.state, mark))
+            out.append("  %-*s  %s%s" % (width, label, _duration(step, now), mark))
     if assessment.skipped_after:
         out.append("(%d later steps skipped after the first failure.)" % assessment.skipped_after)
 
