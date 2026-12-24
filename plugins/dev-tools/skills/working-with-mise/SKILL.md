@@ -151,8 +151,9 @@ mise loads a config's code-running parts (templates, `[env]`, `[hooks]`, `[setti
 - **Check**: `mise trust --show` lists configs here and in parent directories with their status. Fix an untrusted one with `mise trust [path]`; `--all` trusts every config in the current directory, its parents and subdirectories.
 - **Revoke**: `mise trust --untrust [path]`. Skip a config for good: `mise trust --ignore`.
 - **`--list` and `--revoke` don't exist.** Don't invent them.
-- **Often needs nothing.** `mise run`, `mise <task>`, `mise install`, `mise exec` and `mise watch` trust their active config automatically. A plain config (only `min_version`, `[tools]` with plain version strings, and `[tasks]` without `secrets`, no template syntax) loads without trust.
-- **Worktrees.** Trusting a config in the main checkout also trusts the same path in its git worktrees. A config at a different path in a worktree still needs its own trust. Newer mise (2026.12) adds `mise trust --worktrees` for every checkout, bare-repo worktrees included.
+- **Often needs nothing.** `mise run`, `mise <task>`, `mise install`, `mise exec` and `mise watch` trust their active config automatically, with or without a terminal. A plain config (only `min_version`, `[tools]` with plain version strings, and `[tasks]` without `secrets`, no template syntax) loads without trust.
+- **Terminal or not changes the answer.** A person typing any other mise command (`mise ls`, `mise env`) with stdin, stdout and stderr on a terminal gets the project trusted on the spot, with a `mise trusted ...` notice. An agent has no terminal, so the same command fails with `Config files in <path> are not trusted`. "It works in my terminal" doesn't mean it will work for you: run `mise trust --show`, then `mise trust [path]`. Shims never trust a config.
+- **Worktrees.** Trusting a config in the main checkout also trusts the same path in its git worktrees. A config at a different path in a worktree still needs its own trust. `mise trust --worktrees` covers every checkout, bare-repo worktrees included.
 - **Paranoid mode** ([references/guides/paranoid-html.md](references/guides/paranoid-html.md)) turns off the auto-trust and the plain-config exemption: every config outside global and system needs trust tied to its contents.
 
 ## Troubleshooting "Command Not Found"
@@ -220,7 +221,7 @@ mise use shellcheck@0.10.0      # or in this project's config
 mise x shellcheck@0.10.0 -- shellcheck foo.sh   # one-off
 mise ls shellcheck              # what's installed / which config selects it
 ```
-Newer mise (2026.12) can instead fall back to the latest installed version with the `shims.fallback_to_installed` setting; 2026.11.6 doesn't have it. See [references/dev-tools/shims-html.md](references/dev-tools/shims-html.md).
+To run the latest installed version instead, set `shims.fallback_to_installed` (off by default). See [references/dev-tools/shims-html.md](references/dev-tools/shims-html.md).
 
 #### Parent-directory configs leak into nested repos
 
