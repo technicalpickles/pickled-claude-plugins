@@ -1,0 +1,8 @@
+The scaffold is committed locally and nothing is pushed.
+
+**Open problems:**
+- **The hook is only tested as a script.** The output JSON follows the documented shape, but no real headless run has confirmed the engine accepts it.
+- **Dead link.** The skill links to a file that does not exist inside this plugin.
+- **The safety check is not wired into CI.**
+
+Want me to fix the link and run the headless hook test first?

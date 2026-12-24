@@ -1,4 +1,4 @@
-woodpecker	clone	success
-woodpecker	lint	success
-woodpecker	typecheck	failure
-woodpecker	test	success
+woodpecker	clone	success	1790000000	1790000042
+woodpecker	lint	success	1790000042	1790000084
+woodpecker	typecheck	failure	1790000084	1790000126
+woodpecker	test	success	1790000126	1790000168
