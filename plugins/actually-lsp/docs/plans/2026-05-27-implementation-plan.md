@@ -1,7 +1,5 @@
 # actually-lsp Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Build the actually-lsp Claude Code plugin: closes the LSP activation gap end-to-end (detection, setup, activation, failure diagnosis) for Rust, TypeScript, and Ruby projects.
 
 **Architecture:** Single plugin in pickled-claude-plugins. Three hooks (SessionStart, PreToolUse, PostToolUseFailure) plus two skills (`/actually-lsp-doctor` and `/actually-lsp-ignore`). Layered on top of the official LSP plugins from `claude-plugins-official`; ecosystem-aware data tables drive detection per language. See [`2026-05-27-design.md`](2026-05-27-design.md) for the full spec.

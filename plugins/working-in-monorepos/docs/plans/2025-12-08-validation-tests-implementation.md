@@ -1,7 +1,5 @@
 # Validation Tests Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Add three-layer testing (static, integration, subagent E2E) to catch hook errors before release.
 
 **Architecture:** Pytest for static and script integration tests; slash command for subagent E2E tests. Tests adapted from tool-routing plugin patterns.

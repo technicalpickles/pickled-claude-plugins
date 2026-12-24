@@ -1,7 +1,5 @@
 # Sandbox Plugin Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Create a `sandbox` plugin that promotes sandbox-first execution by blocking unnecessary unsandboxed Bash calls and surfacing sandbox failure guidance.
 
 **Architecture:** A Python-based plugin with PreToolUse and PostToolUseFailure hooks, plus a skill for soft behavioral guidance. PreToolUse denies `dangerouslyDisableSandbox: true` calls unless the transcript shows a recent sandboxed failure. PostToolUseFailure injects context about sandbox restrictions when sandboxed commands fail.

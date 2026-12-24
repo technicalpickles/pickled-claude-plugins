@@ -1,7 +1,5 @@
 # Plugin Marketplace Restructure Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Transform claude-skills into pickled-claude-plugins marketplace with five domain-organized plugins
 
 **Architecture:** Migrate flat skills/ directory to plugins/ structure where each plugin contains skills, commands, hooks, and metadata following Claude Code plugin specification

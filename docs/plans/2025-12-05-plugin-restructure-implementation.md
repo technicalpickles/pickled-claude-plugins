@@ -1,7 +1,5 @@
 # Plugin Restructure Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Restructure plugins around clearer domains and add skill-level route discovery.
 
 **Architecture:** Update tool-routing to discover routes from `plugins/*/skills/*/tool-routes.yaml`, then restructure plugins by consolidating mcpproxy skills, merging debugging-tools into dev-tools, renaming skills to verb-action format, and moving routes to colocate with their skills.

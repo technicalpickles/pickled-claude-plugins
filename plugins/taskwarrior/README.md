@@ -20,7 +20,7 @@ Provides a skill that activates when you query or modify tasks. Captures dense r
 
 ## Companion config
 
-This skill assumes `~/.taskrc` has been configured with a named `dense` report. See the design doc at `docs/superpowers/specs/2026-05-08-taskwarrior-token-density-design.md` for the exact `.taskrc` block.
+This skill assumes `~/.taskrc` has been configured with a named `dense` report. See the design doc at `docs/specs/2026-05-08-taskwarrior-token-density-design.md` for the exact `.taskrc` block.
 
 ## Why
 

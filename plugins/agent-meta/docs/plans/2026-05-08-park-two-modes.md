@@ -1,7 +1,5 @@
 # Park Two-Modes Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Teach the `agent-meta:park` skill to produce two different artifacts based on user intent (close-out record vs continuation handoff), and teach `agent-meta:unpark` to recognize and route both correctly.
 
 **Architecture:** Markdown-only changes to two SKILL.md files plus README and version bump. No new code, no scripts, no new files. Mode is detected at park time using a three-signal hierarchy (explicit hint → terminal-state inference → AskUserQuestion fallback) and locked into the resulting file via heading (`Wrapped:` vs `Parked:`) and filename suffix (`-wrapped.md` vs bare).

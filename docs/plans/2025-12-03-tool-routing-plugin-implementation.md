@@ -1,7 +1,5 @@
 # Tool Routing Plugin Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Create a standalone `tool-routing` plugin that intercepts tool calls and suggests better alternatives, with support for plugin-contributed routes and project-local configuration.
 
 **Architecture:** Python package with CLI (`tool-routing check/test/list`), YAML config with inline tests, merges routes from multiple plugins plus project `.claude/tool-routes.yaml`.
