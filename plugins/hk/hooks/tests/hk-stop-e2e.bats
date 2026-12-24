@@ -125,7 +125,7 @@ assert_quiet() {
   assert_blocks sqlalchemy
 }
 
-@test "local work: a commit is checked until a remote has it" {
+@test "local work: a whole-project step still runs on a commit until a remote has it" {
   clone_of "$MISSING_IMPORT"
   git -C "$REPO" commit -qm local --allow-empty
 
@@ -208,34 +208,66 @@ assert_quiet() {
 
 # --- the escape hatch ---
 
-@test "switched off: git config silences the hook, in worktrees too, until unset" {
+MUTE="$BATS_TEST_DIRNAME/../mute-hk-check.sh"
+
+type_prompt() { # type_prompt <text> [session_id]
+  jq -nc --arg prompt "$1" --arg sid "${2:-e2e}" \
+    '{session_id: $sid, hook_event_name: "UserPromptSubmit", prompt: $prompt}' | bash "$MUTE"
+}
+
+assert_says() { # assert_says <text the reply must hold>
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e --arg why "$1" '.decision == "block" and (.reason | contains($why))'
+}
+
+@test "mute: /hk:mute silences this session only, until /hk:unmute" {
   clone_of "$MISSING_IMPORT"
   echo 'x = 2' > "$REPO/app.py"
-  git -C "$REPO" config claude.hkStopHook false
+  export CLAUDE_PLUGIN_DATA="$BATS_TEST_TMPDIR/data"
 
+  run type_prompt '/hk:mute'
+  assert_says 'muted for this session'
   run stop_with
   assert_quiet
 
-  # A manual check still tells the truth.
+  # Another session in the same repo is still checked, and so is a manual run.
+  run bash -c 'jq -nc --arg cwd "$1" "{session_id: \"other\", cwd: \$cwd}" | bash "$2"' _ "$REPO" "$STOP"
+  assert_blocks sqlalchemy
   run hk --cd "$REPO" run check --safe
   [ "$status" -ne 0 ]
 
-  git -C "$REPO" worktree add -q "$BATS_TEST_TMPDIR/wt" -b wt
-  REPO="$BATS_TEST_TMPDIR/wt" run stop_with
-  assert_quiet
-
-  git -C "$REPO" config --unset claude.hkStopHook
+  run type_prompt '/hk:unmute'
+  assert_says 'back on'
   run stop_with
   assert_blocks sqlalchemy
 }
 
-@test "switched off: the global setting covers every repo" {
+@test "mute: only the command itself mutes, not a prompt that mentions it" {
+  export CLAUDE_PLUGIN_DATA="$BATS_TEST_TMPDIR/data"
+
+  for text in 'what does /hk:mute do?' '/hk:muted' '/other:mute' 'hk:mute'; do
+    run type_prompt "$text"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ] || { echo "'$text' was handled: $output"; return 1; }
+  done
+  [ ! -e "$CLAUDE_PLUGIN_DATA/muted" ]
+}
+
+@test "mute: unmute without a mute says so" {
+  export CLAUDE_PLUGIN_DATA="$BATS_TEST_TMPDIR/data"
+
+  run type_prompt '/hk:unmute'
+
+  assert_says "wasn't muted"
+}
+
+@test "mute: without a data directory it says nothing changed, and the check stays on" {
   clone_of "$MISSING_IMPORT"
   echo 'x = 2' > "$REPO/app.py"
-  export GIT_CONFIG_GLOBAL="$BATS_TEST_TMPDIR/gitconfig"
-  git config --global claude.hkStopHook false
+  unset CLAUDE_PLUGIN_DATA
 
+  run type_prompt '/hk:mute'
+  assert_says 'nothing changed'
   run stop_with
-
-  assert_quiet
+  assert_blocks sqlalchemy
 }

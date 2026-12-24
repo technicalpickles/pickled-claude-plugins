@@ -134,6 +134,10 @@ payload_with_tasks() { # payload_with_tasks <background_tasks JSON>
 @test "Stop waits while a background subagent runs, so its half-done setup can't block" {
   HK_STUB_STOP_OUT='{"decision":"block","reason":"Cannot find module `sqlalchemy` [missing-import]"}' \
     run bash "$STOP" <<< "$(payload_with_tasks '[{"id":"a1","type":"subagent","status":"running"}]')"
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -e "$CALLS" ]
 }
 
 pushed_repo() { # make $PROJECT a clean git repo whose HEAD a remote-tracking ref has

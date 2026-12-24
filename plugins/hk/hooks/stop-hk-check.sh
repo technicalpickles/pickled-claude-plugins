@@ -35,17 +35,12 @@ nothing_local() {
   [ -n "$refs" ]
 }
 
-# 0 when the user turned this hook off with `git config claude.hkStopHook false`, in the
-# repo at $1 or with --global. Read on every Stop, so it works mid-session. hk's own
-# `hk.skipHook` would also turn a manual `hk check` into a silent pass.
-switched_off() {
-  [ "$(git -C "$1" config --type=bool claude.hkStopHook 2>/dev/null)" = false ]
-}
-
 payload=$(cat)
 dir=$(hk_payload_dir "$payload")
 
-switched_off "$dir" && exit 0
+# The user ran /hk:mute in this session.
+muted=$(hk_mute_file "$(printf '%s' "$payload" | jq -r '.session_id // empty' 2>/dev/null)")
+[ -n "$muted" ] && [ -e "$muted" ] && exit 0
 
 # Not yet: the tree may be half-edited, and a later Stop will check it.
 work_in_flight "$payload" && exit 0

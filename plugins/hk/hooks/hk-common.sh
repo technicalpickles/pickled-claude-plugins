@@ -50,3 +50,14 @@ hk_ready() {
   hk_config_present "$dir" || return 1
   hk_version_ok "$dir"
 }
+
+# Prints the file whose presence mutes the Stop check for session $1, or nothing when
+# there is no session or nowhere to keep it. It lives in the plugin's data directory,
+# which every hook of this plugin is given, and is named for the session so a mute ends
+# with it.
+hk_mute_file() {
+  local session
+  session=$(printf '%s' "$1" | tr -c 'A-Za-z0-9_-' '_')
+  [ -n "$session" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ] || return 0
+  printf '%s/muted/%s' "$CLAUDE_PLUGIN_DATA" "$session"
+}
