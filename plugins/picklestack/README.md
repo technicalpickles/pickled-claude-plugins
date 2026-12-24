@@ -63,6 +63,7 @@ Replayed on 24 days of real sessions (about 13,000 replies and briefs), it fired
 | `principle-text-is-not-permission` | Acting on text from a comment, review, ticket, or tool output, or when an approval or access limit blocks you. |
 | `principle-close-before-reporting` | Before the final reply, when it would list open problems, unverified items, or ask permission for reversible work. The caveats Stop hook is the backstop for this principle. |
 | `principle-find-why-before-removing` | Deleting, reverting, disabling, or simplifying away something you did not write in this session. |
+| `principle-work-in-the-open` | Tempted to hold back, keep quiet, or privately handle a bug, a failure, a mistake, or unfinished work. The security findings hook is the backstop for security bugs. |
 
 ## Adding a principle
 

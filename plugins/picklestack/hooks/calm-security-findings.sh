@@ -30,7 +30,7 @@ alarm='rotate their ([a-z]+ )?(credential|key|token|secret)'
 hit="$(printf '%s\n' "$lower" | grep -E "$secret|$withhold|$alarm" | head -1 | cut -c1-160)"
 [ -n "$hit" ] || exit 0
 
-rule="This treats a bug as a secret or an emergency. Before that, size it. Read what the project says it defends against (SECURITY.md, or ADRs on trust or sandboxing). Then say who can do what, what they need first, and the worst that happens.
+rule="This treats a bug as a secret or an emergency. The rule is principle-work-in-the-open. First, size it. Read what the project says it defends against (SECURITY.md, or ADRs on trust or sandboxing). Then say who can do what, what they need first, and the worst that happens.
 
 The default for the user's own projects and small, early ones: fix it in the open like any other bug, and describe it plainly. Holding back a fix, private reports, advisories, waiting to release two fixes together, and telling people to rotate credentials all need an attacker the project means to stop, and the user's decision. Recommend one if it fits, with the reason. Still flag a real leaked credential right away, and follow the reporting policy of someone else's project.
 
