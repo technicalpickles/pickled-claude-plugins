@@ -136,7 +136,7 @@
     {
       "name": "hk",
       "source": "./plugins/hk",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "description": "Auto-wire hk's coding-agent integration (Stop check, instructions on first tool use inside an hk repo) in projects that have an hk config"
     },
     {

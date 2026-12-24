@@ -42,6 +42,10 @@ payload() { # payload <cwd> [session_id]
     '{session_id: $sid, cwd: $cwd, tool_name: "Bash", stop_hook_active: false}'
 }
 
+payload_with_tasks() { # payload_with_tasks <background_tasks JSON>
+  payload "$PROJECT" | jq -c --argjson tasks "$1" '. + {background_tasks: $tasks}'
+}
+
 @test "PostToolUse injects hk instructions as additionalContext" {
   run bash "$START" <<< "$(payload "$PROJECT")"
 
@@ -125,6 +129,74 @@ payload() { # payload <cwd> [session_id]
 
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.decision == "block"'
+}
+
+@test "Stop waits while a background subagent runs, so its half-done setup can't block" {
+  HK_STUB_STOP_OUT='{"decision":"block","reason":"Cannot find module `sqlalchemy` [missing-import]"}' \
+    run bash "$STOP" <<< "$(payload_with_tasks '[{"id":"a1","type":"subagent","status":"running"}]')"
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -e "$CALLS" ]
+}
+
+pushed_repo() { # make $PROJECT a clean git repo whose HEAD a remote-tracking ref has
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com
+  export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+  git -C "$PROJECT" init -q
+  git -C "$PROJECT" add -A
+  git -C "$PROJECT" commit -qm init
+  git -C "$PROJECT" update-ref refs/remotes/origin/main HEAD
+}
+
+@test "Stop is silent in a clean repo with nothing the remote lacks" {
+  pushed_repo
+
+  HK_STUB_STOP_OUT='{"decision":"block","reason":"x"}' run bash "$STOP" <<< "$(payload "$PROJECT")"
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "Stop waits while a background workflow runs, since its agents are subagents" {
+  HK_STUB_STOP_OUT='{"decision":"block","reason":"missing-import"}' \
+    run bash "$STOP" <<< "$(payload_with_tasks '[{"id":"w1","type":"workflow","status":"running"}]')"
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "Stop still blocks on findings when no subagent is running" {
+  for tasks in '[]' \
+    '[{"id":"a1","type":"subagent","status":"completed"}]' \
+    '[{"id":"b1","type":"shell","status":"running","command":"npm run dev"}]'; do
+    HK_STUB_STOP_OUT='{"decision":"block","reason":"hk check exited with status 1."}' \
+      run bash "$STOP" <<< "$(payload_with_tasks "$tasks")"
+
+    [ "$status" -eq 0 ]
+    echo "$output" | jq -e '.decision == "block"' || { echo "expected a block with $tasks"; return 1; }
+  done
+}
+
+@test "Stop checks a repo with an uncommitted change" {
+  pushed_repo
+  touch "$PROJECT/new.py"
+
+  run bash "$STOP" <<< "$(payload "$PROJECT")"
+
+  [ -e "$CALLS" ]
+}
+
+@test "Stop checks a repo with a commit no remote has" {
+  pushed_repo
+  git -C "$PROJECT" commit -qm local --allow-empty
+
+  run bash "$STOP" <<< "$(payload "$PROJECT")"
+
+  [ -e "$CALLS" ]
 }
 
 @test "Stop is silent without an hk config" {

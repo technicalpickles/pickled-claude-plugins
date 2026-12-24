@@ -73,6 +73,12 @@ jobs:
       - name: Install bats
         run: sudo apt-get update && sudo apt-get install -y bats
 
+      # The end-to-end tests run a real hk, at the version this repo pins.
+      - name: Install hk
+        uses: jdx/mise-action@v2
+        with:
+          install_args: hk
+
       - name: Run bats
         run: bats hooks/tests/
 
