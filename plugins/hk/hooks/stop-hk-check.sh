@@ -23,9 +23,13 @@ work_in_flight() {
 
 # 0 when the repo at $1 holds no work that exists only here: a clean tree whose HEAD a
 # remote already has. Outside git, or with no remote, there is no telling, so check.
+# Claude Code's own nested worktrees and local settings don't count as changes: plenty
+# of repos don't ignore them.
 nothing_local() {
   local changes refs
-  changes=$(git -C "$1" status --porcelain --untracked-files=normal 2>/dev/null) || return 1
+  changes=$(git -C "$1" status --porcelain --untracked-files=normal -- \
+    ':(top)' ':(top,exclude).claude/worktrees' ':(top,exclude).claude/settings.local.json' \
+    2>/dev/null) || return 1
   [ -z "$changes" ] || return 1
   refs=$(git -C "$1" for-each-ref --count=1 --contains HEAD refs/remotes 2>/dev/null)
   [ -n "$refs" ]
