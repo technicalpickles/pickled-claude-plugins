@@ -76,4 +76,3 @@ For updating docs:
 ## References
 
 - [Buildkite Pipeline Documentation](https://buildkite.com/docs/pipelines/configure)
-- [Writing Skills Guide](../../superpowers/skills/writing-skills/SKILL.md)

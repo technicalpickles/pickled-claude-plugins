@@ -1,7 +1,5 @@
 # Buildkite Plugin Knowledge Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Extend developing-buildkite-pipelines skill with accurate, version-aware plugin configuration reference.
 
 **Architecture:** Add plugin reference docs directory with cached docs for common plugins plus index for discovery. Update SKILL.md workflow to load plugin docs before modifying plugin configuration.

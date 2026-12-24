@@ -1,7 +1,5 @@
 # come-on: one skill with modes, better auto-firing — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Collapse the `come-on` plugin to a single skill with modes, rewrite its description from the agent's own situation, and prove (against a held-out set, old skill vs new) that it fires more often at the moment Claude is about to stop short.
 
 **Architecture:** Skill-authoring TDD (superpowers:writing-skills) using skill-creator's methods: realistic near-miss trigger queries, an old-skill baseline, and a human pass over outputs in skill-creator's viewer. Measurement stays on `claude plugin eval`, which loads the real plugin. skill-creator's `run_eval.py`/`run_loop.py` aren't used because their synthesized slash command isn't model-visible. Bash-granting runs happen in the colima `plugin-eval` VM.

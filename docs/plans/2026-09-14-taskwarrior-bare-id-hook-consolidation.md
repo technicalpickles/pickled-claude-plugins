@@ -1,7 +1,5 @@
 # Taskwarrior Bare-ID Hook Consolidation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Stop bare taskwarrior integer IDs from landing in durable artifacts (CLAUDE.md, docs, commit messages, memory, handoffs) by consolidating the duplicated, gap-ridden nudge hooks currently split across two repos into one set of hooks in the `pickled-claude-plugins` `taskwarrior` plugin.
 
 **Architecture:** Two repos currently each ship half of this safety net with different, non-overlapping blind spots: `dotfiles` (`claude/roles/home.jsonc`) has a `PreToolUse:Write|Edit` content-pattern nudge but restricts it to three hardcoded directories (`.parkinglot/`, `.beans/`, the auto-memory dir), and a working `PreToolUse:Bash(task:*)` mutation nudge; `pickled-claude-plugins` (`plugins/taskwarrior/hooks/`) has a `PostToolUse:Bash` UUID-resolver for `task add` (works) and a `PostToolUse:Skill` nudge that only fires for `agent-meta:park` (far too narrow). Move the two working dotfiles hooks into the plugin, drop the file-path allowlist in favor of matching on content alone (a false-positive nudge is free; a missed real path is not), add a new check for `git commit` message bodies, and delete the park-only hook it supersedes. Delete the now-redundant dotfiles hooks and regenerate local config from the plugin.
@@ -729,7 +727,7 @@ mutation nudge) are now owned by pickled-claude-plugins' taskwarrior
 plugin (nudge-durable-write-bare-id.py, guard-bash-task-citation.py),
 which also fixes the path-allowlist gap these dotfiles versions had
 (CLAUDE.md and docs/*.md weren't covered -- see
-docs/superpowers/plans/2026-09-14-taskwarrior-bare-id-hook-consolidation.md
+docs/plans/2026-09-14-taskwarrior-bare-id-hook-consolidation.md
 in pickled-claude-plugins). Personal config no longer needs to
 duplicate reusable plugin behavior.
 
@@ -753,7 +751,7 @@ Expected: confirms task 63b2fa50 completed.
 
 - [ ] **Step 2: Annotate and close the review task early**
 
-Run: `task f1119451-5cde-49fd-9f20-87a615ec17ee annotate "Closed early: the fix (was task 63b2fa50) landed via docs/superpowers/plans/2026-09-14-taskwarrior-bare-id-hook-consolidation.md before the 2026-09-20 due date. Root cause and resolution documented there."`
+Run: `task f1119451-5cde-49fd-9f20-87a615ec17ee annotate "Closed early: the fix (was task 63b2fa50) landed via docs/plans/2026-09-14-taskwarrior-bare-id-hook-consolidation.md before the 2026-09-20 due date. Root cause and resolution documented there."`
 
 Run: `task f1119451-5cde-49fd-9f20-87a615ec17ee done`
 Expected: confirms task f1119451 completed.

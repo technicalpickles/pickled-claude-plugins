@@ -2,7 +2,6 @@
 # Tests for the wait-for-it skill's poll loop: baseline arming, change
 # detection, loud probe failure, and bounded modes. All probes are fake and
 # local — no network, no VM.
-# See docs/superpowers/specs/2026-08-28-wait-for-it-design.md
 
 setup() {
   TEST_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"

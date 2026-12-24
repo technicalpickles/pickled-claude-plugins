@@ -1,7 +1,6 @@
 #!/usr/bin/env bats
 # Tests for the wait-for-it skill's shipped github-checks-settled probe.
 # All gh calls are stubbed -- no network, no real PR.
-# See docs/superpowers/specs/2026-08-28-wait-for-it-probe-scripts-design.md
 
 setup() {
   TEST_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"

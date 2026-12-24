@@ -1,7 +1,5 @@
 # Generated Plugin Table Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Replace the hand-written, stale `## Plugins` section of the root README with a marketplace.json-driven generated table, gated by CI so it cannot silently drift.
 
 **Architecture:** A bash + jq script (`scripts/generate-plugin-table.sh`) reads `marketplace.json` (the canonical published list, sorted by name), resolves each plugin's description (marketplace entry `.description`, falling back to the local `plugin.json`) and skills (local `skills/` dirs, `*-workspace` filtered; remote plugins get a "see repo" link), and rewrites the table between marker comments in `README.md`. A `--check` mode diffs committed vs generated and exits non-zero on drift. A sibling CI workflow (`plugin-list-check.yml`) runs `--check` on PRs. The generator is also invoked from `bump-version.sh --auto`.

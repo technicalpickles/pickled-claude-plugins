@@ -48,7 +48,7 @@ run_hook() {
 }
 
 @test "nudges on a real citation from a design spec doc (not one of the old dotfiles allowlist dirs)" {
-  run_hook '{"tool_input": {"file_path": "docs/superpowers/specs/checkpoint-design.md", "content": "read nowhere in the app or in ChirpCore. Filed as taskwarrior 448 rather than fixed here."}}'
+  run_hook '{"tool_input": {"file_path": "docs/design/checkpoint-design.md", "content": "read nowhere in the app or in ChirpCore. Filed as taskwarrior 448 rather than fixed here."}}'
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"additionalContext"* ]]

@@ -4,7 +4,6 @@
 # ("pending:"). Never assumes a fixed total check count, unlike the retired
 # "count of non-pending checks" recipe: a growing/shrinking total (reruns,
 # new workflow runs appearing) can't invalidate this.
-# See docs/superpowers/specs/2026-08-28-wait-for-it-probe-scripts-design.md
 set -uo pipefail
 
 if [ $# -ne 2 ]; then

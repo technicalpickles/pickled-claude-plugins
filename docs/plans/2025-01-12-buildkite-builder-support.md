@@ -1,7 +1,5 @@
 # buildkite-builder Support Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Extend the developing-buildkite-pipelines skill to support buildkite-builder Ruby DSL for dynamic pipeline generation.
 
 **Architecture:** Add buildkite-builder detection to existing skill workflow, create 10 reference documentation files extracted from upstream README, and update skill to provide Ruby-first workflow with Docker-based validation.

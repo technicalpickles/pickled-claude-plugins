@@ -7,7 +7,6 @@
 # alive" — that second guarantee is why probe failure is loud.
 #
 # bash 3.2 compatible (macOS system bash).
-# See docs/superpowers/specs/2026-08-28-wait-for-it-design.md
 set -uo pipefail
 
 probe=''

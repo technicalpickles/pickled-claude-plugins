@@ -1,7 +1,5 @@
 # Capture Site-Specific Behavior Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** `capture` reads X, YouTube and Reddit sources through per-site playbooks backed by scripts that ship in the second-brain plugin, and records a few site-specific frontmatter fields.
 
 **Architecture:** `capture/SKILL.md` Step 2 dispatches on the URL host to `references/sites/<site>.md`. Each playbook states how to read the source, which frontmatter extras to add, and the failure mode. `xtweet` and `yt-digest` move from dotfiles into `plugins/second-brain/bin/`; a new `reddit-post` script joins them. The vault CLAUDE.md pointer template is widened so bare X/YouTube/Reddit links still trigger `capture`.

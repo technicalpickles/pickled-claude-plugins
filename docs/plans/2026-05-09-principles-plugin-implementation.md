@@ -1,7 +1,5 @@
 # Stay-Principled Plugin Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Build a `stay-principled` plugin in `pickled-claude-plugins/` that anchors design conversations to a project's documented principles via depth-first grilling before brainstorming opens.
 
 **Architecture:** Two skills (`stay-principled:setup`, `stay-principled:grill`) plus a generic Python helper (`scripts/skill-advice.py`) that emits `additionalContext` from PreToolUse hooks. Setup writes a contract file (`docs/agents/principles.md`) following the mattpocock convention. Runtime reads that contract and grills depth-first using grill-me's mechanism with principles as tree roots.

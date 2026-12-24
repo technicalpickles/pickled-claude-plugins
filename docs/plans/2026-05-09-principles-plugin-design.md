@@ -1,7 +1,5 @@
 # Principles Plugin Design
 
-> **For Claude:** Next step is `superpowers:writing-plans` to break this into an implementation plan.
-
 **Goal:** Build a `pickled-claude-plugins` plugin that anchors design conversations to a project's documented principles by walking a depth-first decision tree before brainstorming generates option menus.
 
 **Architecture:** Two skills (`stay-principled:setup`, `stay-principled:grill`) plus one helper command (`skill-advice`). Setup writes a contract file (`docs/agents/principles.md`) following the mattpocock convention. Runtime skill reads that contract, shortlists relevant principles for the topic, and grills depth-first with recommended answers, then synthesizes a brief that downstream brainstorming/planning consumes. Helper is a generic Python conditional advice emitter for `settings.json` hooks.

@@ -1,7 +1,5 @@
 # git:update Skill Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Create a `git:update` skill that updates the current branch with upstream changes and intelligently resolves conflicts.
 
 **Architecture:** Single SKILL.md file following existing git plugin patterns. Workflow-based skill that detects upstream, performs merge, analyzes conflicts using git history for context, resolves autonomously, and presents results for approval.

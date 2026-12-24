@@ -1,7 +1,5 @@
 # Integration Tests Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Add `integration-test` subcommand that outputs test cases for subagent execution and evaluates results.
 
 **Architecture:** New `integration_runner.py` module with `list_tests()` and `evaluate_report()` functions, called from new CLI subcommand. Reuses existing `TestCase` data from routes.

@@ -1,7 +1,5 @@
 # Git Plugin Redesign Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-
 **Goal:** Rename git-workflows to git and add new skills for work inventory and PR review workflow.
 
 **Architecture:** Rename plugin directory, migrate existing skills with simplified names, add three new skills (inbox, checkout, triage). Each skill is a standalone SKILL.md with optional supporting files.

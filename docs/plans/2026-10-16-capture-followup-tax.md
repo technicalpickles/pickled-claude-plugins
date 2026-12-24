@@ -1,6 +1,6 @@
 # Capture Follow-up Tax (passes 1-2) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. **REQUIRED BACKGROUND:** superpowers:writing-skills. Skill edits follow RED-GREEN-REFACTOR: a case fails against the current skill before the text changes.
+> **REQUIRED BACKGROUND:** pstack's Authoring a skill playbook. Skill edits follow RED-GREEN-REFACTOR: a case fails against the current skill before the text changes.
 
 **Goal:** Make the capture skill's first draft the finished note, and stop the agent wasting turns.
 Four parts:
@@ -23,7 +23,7 @@ Four parts:
 
 **Tech Stack:** Markdown skill files, Python 3 (stdlib), bats, `claude plugin eval` (MCP mocks for qmd, a scaffolded fake vault, `regex` / `tool_used` / `llm` graders).
 
-**Spec:** `docs/superpowers/specs/2026-10-16-capture-followup-tax-design.md`. Each task cites its
+**Spec:** `docs/specs/2026-10-16-capture-followup-tax-design.md`. Each task cites its
 section. Read it before writing prose.
 
 ## Global Constraints

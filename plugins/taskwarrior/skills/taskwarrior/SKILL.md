@@ -7,7 +7,7 @@ description: Use when querying or modifying tasks via the taskwarrior CLI - dens
 
 Use these recipes whenever you invoke `task` on the user's behalf. They cut output size 4-10× compared to default formats.
 
-**Companion config:** This skill assumes `~/.taskrc` has the named `dense` report defined and `verbose=` configured to suppress override-echo noise. If `task` (with no args) doesn't run a dense report, see the design doc at `docs/superpowers/specs/2026-05-08-taskwarrior-token-density-design.md`.
+**Companion config:** This skill assumes `~/.taskrc` has the named `dense` report defined and `verbose=` configured to suppress override-echo noise. If `task` (with no args) doesn't run a dense report, see the design doc at `docs/specs/2026-05-08-taskwarrior-token-density-design.md`.
 
 ## Listing tasks
 
