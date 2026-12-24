@@ -32,6 +32,8 @@ Invoke by asking naturally ("park this session", "wrap this up", "unpark docs/ha
 - **Continuation** (`Parked:` heading, `YYYYMMDDHHMM topic.md` filename): for handoffs to a new session. The Resume Prompt is the centerpiece: tight, specific, copy-paste ready.
 - **Close-out** (`Wrapped:` heading, `YYYYMMDDHHMM topic-wrapped.md` filename): for records of completed work. No Resume Prompt; an "Outcome" section in past tense and an optional "Open Threads" list.
 
+Before writing, `park` sweeps up after the session: files follow-ups and closes finished tasks in the tracker your instructions name, updates status pages, removes merged clean worktrees, stops processes it started, and rescues anything worth keeping from scratch directories. It never commits, pushes, merges or deploys, and idle checkpoints skip it.
+
 A close-out only writes a file when it holds a decision or open thread the commits do not show. A park made in a session resumed from another park records `**Supersedes:**` and retires that predecessor, saying so. A session that opens with `unpark <path>` is titled with the handoff's heading topic by the `UserPromptSubmit` hook at `hooks/unpark-title.sh`, so the picker shows the work instead of "unpark ...". The hook skips a session that already has a title (a `/rename`, or an earlier unpark), `Wrapped:` records, and arguments that are a name rather than a path. It relies on `hookSpecificOutput.sessionTitle`, which is not in the public hooks docs (checked on Claude Code 2.1.345). `unpark` in listing mode flags handoffs whose branch is merged or whose tasks are done and offers to retire them.
 
 ### Handoff states
