@@ -19,9 +19,10 @@ Best practices for creating git commits, handling pre-commit hooks, and managing
 Create, update, and comment on GitHub pull requests with focus on material impact, safety, and human reviewability.
 
 **Key principles:**
-- Safety first: All PR bodies written to `.scratch/pr-bodies/` before use
+- One flow for create and update: the title and body say what the branch does now
+- No approval stop for the user's own PRs; comments and other people's PRs still ask
 - Material impact: Focus on why changes matter, not metrics or file counts
-- Smart merge: Detect manual edits, only update when changes are material
+- Updates edit the live body in place, so hand edits survive; only when something is stale
 - Human-friendly: Concise, warm tone; assume busy reviewer
 
 ### git:inbox
@@ -90,6 +91,14 @@ Create and remove git worktrees, and clean them up once their PR merges. Tool-ne
 ### Post-merge worktree cleanup
 
 `PostToolUse` on Bash. After a `gh pr merge`, the hook asks `gh pr view` whether the PR is merged. If it is, and the head branch still has a worktree under `.claude/worktrees/`, it tells the agent to remove that worktree now. A queued `--auto` merge, a branch with no worktree, or any other Bash call stays silent, and only `gh pr merge` commands make a network call.
+
+### Primary-checkout guard
+
+`PreToolUse` on Bash. Denies `git commit`, `pull`, `merge`, `rebase`, `reset`, `checkout`, `switch`, `cherry-pick`, `revert`, `am`, `stash` and `restore` when they would run in a primary checkout (the repo's own working tree, not a linked worktree), and tells the agent to make a worktree first with `wt switch --create <branch>` or `git worktree add -b <branch> <path> origin/<default>`. `git stash` is denied in every form that changes the working tree (bare, `push`, `save`, `pop`, `apply`, `branch`), since it can sweep up another session's uncommitted work; `list`, `show`, `drop`, `clear`, `create` and `store` pass. `git restore --staged` passes because, like `git add`, it only touches the index; any other `restore` is denied. One more allowance: `git pull --ff-only` on a clean default branch, which deploys need. The directory it checks is the `git -C` path, else the target of a preceding `cd <dir> &&`, else the session's cwd. A bare repo, a submodule checkout and anything that isn't a git repo pass through.
+
+The hook is on for everyone who installs this plugin. Set `PICKLED_GIT_PRIMARY_GUARD=off` in the environment to turn it off, for example for repos you deliberately work in directly. The deny message tells the agent to ask you rather than work around it.
+
+Command parsing is a quote-aware split on `&&`, `||`, `;`, `|`, `&` and newlines, so a commit message containing `&&` or the words `git commit`, and heredoc message bodies, don't trip it. It does not look inside subshells `( ... )`, `bash -c '...'`, `$(...)`, backticks, `xargs`, shell functions or aliases, so `bash -c "git commit"` passes. A `<<WORD` inside quotes is read as a heredoc and drops the lines after it, and `cd` is tracked as if every segment ran in one shell. Anything it can't parse or resolve (no `jq`, a missing directory, a git failure) is allowed. It is a guard against forgetting, not a security boundary.
 
 ## Installation
 

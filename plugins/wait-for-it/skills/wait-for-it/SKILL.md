@@ -1,6 +1,6 @@
 ---
 name: wait-for-it
-description: "Use when the user wants to be told when something happens later, or asks you to monitor or watch something still in progress: CI or a build finishing, PR checks or reviews landing, a deploy or release going out, a feature flag taking traffic, a log line appearing, a metric crossing a threshold. Triggers on \"monitor CI\", \"monitor the PR\", \"monitor the deploy\", \"watch it through deploys\", \"ping me when\", \"tell me as soon as\", \"let me know when\", \"notify me if\", \"wait for it to finish\". Also use when monitoring is the second half of a request (\"open the PR and keep an eye on the checks\", \"ship it, then watch the canary\", \"retry the job and stay on it\"): load this before doing the first step, so a watch gets armed instead of a blocking `gh run watch` or a sleep loop. Also use when a prompt-cron or /loop is polling with no-op ticks. Do NOT use for reading current state once (just read it), for setting up permanent alerting (Datadog monitors, pager rules), or for a watch that must survive the session ending."
+description: "Use when the user wants to be told when something happens later, or asks you to monitor or watch something still in progress: CI or a build finishing, PR checks or reviews landing, a deploy or release going out, a feature flag taking traffic, a log line appearing, a metric crossing a threshold. Triggers on \"monitor CI\", \"monitor the PR\", \"monitor the deploy\", \"watch it through deploys\", \"ping me when\", \"tell me as soon as\", \"let me know when\", \"notify me if\", \"wait for it to finish\". Also use when monitoring is the second half of a request (\"open the PR and keep an eye on the checks\", \"ship it, then watch the canary\", \"retry the job and stay on it\"): load this before doing the first step, so a watch gets armed instead of a blocking `gh run watch` or a sleep loop. Also use after a \"merge on green\" or \"merge when CI passes\" go-ahead, and before ending a turn while a PR's checks are still running, even where the app says it watches CI. Also use when a prompt-cron or /loop is polling with no-op ticks. Do NOT use for reading current state once (just read it), for setting up permanent alerting (Datadog monitors, pager rules), or for a watch that must survive the session ending."
 ---
 
 # wait-for-it
@@ -17,6 +17,33 @@ message. Observed: a 26-second Opus turn whose entire output was "No new hits."
 `Monitor` and `Bash(run_in_background)` cost **zero tokens** while nothing is
 happening, because they run a command and only your printed lines become
 notifications.
+
+## GitHub PR checks: one command
+
+For "merge on green", after opening or pushing to a PR, or any turn that would
+end with checks still running:
+
+    <skill-dir>/ci-wait.sh <owner>/<repo> <pr-number>
+
+Run it with `Bash` and `run_in_background: true`, then end the turn and say
+it's armed. It costs nothing while it waits and wakes the session once, with
+`VERDICT green|red|merged|closed|no-checks|none`, plus the head SHA for green
+and red. Exit 0 is green or merged, 1 is red or closed, 3 means it gave up
+after an hour (arm it again if the run is still going), 4 means no check
+registered in five minutes, so there's probably no CI on this PR.
+
+Pending CI isn't a result, so don't report "not ready, CI is running". Say the
+PR is up and being watched. When the verdict lands, read the PR's reviews and
+comments, fix what's red, and report both together. On green, merge only if the user asked for a merge, and
+pass `--match-head-commit <head-sha>`.
+
+Don't ask the user to ping you instead. The Claude desktop app's Auto-fix
+wakes a session on failures, conflicts and review comments, never on green,
+and GitHub refuses auto-merge on a repo with no required checks. This command
+covers that gap. A `Stop` hook in this plugin blocks a turn that ends by
+handing the watch back.
+
+The rest of this skill is for everything else worth waiting on.
 
 ## Step 1: pick the tool
 

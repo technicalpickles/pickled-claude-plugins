@@ -1,76 +1,90 @@
----
-title: "mise activate | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
-
 # `mise activate` [​](#mise-activate)
 
-- **Usage**: `mise activate [FLAGS] [SHELL_TYPE]`
-- **Source code**: [`src/cli/activate.rs`](https://github.com/jdx/mise/blob/main/src/cli/activate.rs)
+- **Usage:** `mise activate [FLAGS] [SHELL_TYPE]`
+- **Effect:** read-only
+- **Source code:** [`src/cli/activate.rs`](https://github.com/jdx/mise/blob/main/src/cli/activate.rs)
 
-Initializes mise in the current shell session
+Print the script to activate mise in an interactive shell
 
-This should go into your shell's rc file or login shell. Otherwise, it will only take effect in the current session. (e.g. ~/.zshrc, ~/.zprofile, ~/.zshenv, ~/.bashrc, ~/.bash_profile, ~/.profile, ~/.config/fish/config.fish, or $PROFILE for powershell)
+Evaluate this command's output with the syntax for your shell; running it alone only prints the script. Activation updates tools and environment variables as this shell changes directories.
 
-Typically, this can be added with something like the following:
+Add the matching example below once to your interactive startup file: \~/.bashrc for Bash, \~/.zshrc for Zsh, \~/.config/fish/config.fish for Fish, or $PROFILE for PowerShell. For Nushell, Elvish and other shells, see <https://mise.jdx.dev/shell-setup.html>.
 
-```
-echo 'eval "$(mise activate zsh)"' >> ~/.zshrc
-```
+The mise executable must be on PATH before that line runs. Otherwise use its absolute path, for example `eval "$(~/.local/bin/mise activate zsh)"`.
 
-However, this requires that "mise" is in your PATH. If it is not, you need to specify the full path like this:
-
-```
-echo 'eval "$(/path/to/mise activate zsh)"' >> ~/.zshrc
-```
-
-Customize status output with `status` settings.
+Use `mise exec -- command` for scripts and CI that do not need interactive hooks. The `status.*` settings control the messages mise prints when you change directories.
 
 ## Arguments [​](#arguments)
 
-### `[SHELL_TYPE]` [​](#shell-type)
+- **`[SHELL_TYPE]`** — Shell type to generate the script for
 
-Shell type to generate the script for
+  Defaults to the shell named by MISE\_SHELL or SHELL. mise reports an error when neither names a supported shell, as in PowerShell and cmd on Windows.
 
-**Choices:**
-
-- `bash`
-- `elvish`
-- `fish`
-- `nu`
-- `xonsh`
-- `zsh`
-- `pwsh`
+  **Choices:** `bash`, `elvish`, `fish`, `nu`, `xonsh`, `zsh`, `pwsh`, `powershell`
 
 ## Flags [​](#flags)
 
-### `-q --quiet` [​](#q-quiet)
+- **`-q --quiet`** — Suppress non-error messages from the hook that runs at each prompt
+- **`--no-hook-env`** — Do not run hook-env automatically
 
-Suppress non-error messages
+  Use it for debugging: after `eval "$(mise activate zsh --no-hook-env)"`, run `mise hook-env` yourself to print the shell code it would evaluate, or `mise hook-env --trace` for more detail.
+- **`--shims`** — Put the shims directory on PATH instead of updating PATH at each prompt
 
-### `--no-hook-env` [​](#no-hook-env)
+  Roughly equivalent to:
 
-Do not automatically call hook-env
+  ```
+  PATH="$HOME/.local/share/mise/shims:$PATH"
+  ```
 
-This can be helpful for debugging mise. If you run `eval "$(mise activate --no-hook-env)"`, then you can call `mise hook-env` manually which will output the env vars to stdout without actually modifying the environment. That way you can do things like `mise hook-env --trace` to get more information or just see the values that hook-env is outputting.
+  Shims do not support every feature of `mise activate`; see <https://mise.jdx.dev/dev-tools/shims.html#shims-vs-path>.
+- **`-h --help`** — Print help
 
-### `--shims` [​](#shims)
+## Examples [​](#examples)
 
-Use shims instead of modifying PATH Effectively the same as:
-
-```
-PATH="$HOME/.local/share/mise/shims:$PATH"
-```
-
-`mise activate --shims` does not support all the features of `mise activate`. See [https://mise.jdx.dev/dev-tools/shims.html#shims-vs-path](https://mise.jdx.dev/dev-tools/shims.html#shims-vs-path) for more information
-
-Examples:
+Activate mise in Bash
 
 ```
 eval "$(mise activate bash)"
+```
+
+Activate mise in Zsh
+
+```
 eval "$(mise activate zsh)"
+```
+
+Activate mise in Fish
+
+```
 mise activate fish | source
+```
+
+Activate mise in Xonsh
+
+```
 execx($(mise activate xonsh))
+```
+
+Activate mise in PowerShell
+
+```
 (&mise activate pwsh) | Out-String | Invoke-Expression
 ```
+
+## Related documentation [​](#related-documentation)
+
+- [Shell setup](https://mise.jdx.dev/shell-setup.html).
+- [All commands](https://mise.jdx.dev/cli/).
+- [Global flags and argument syntax](https://mise.jdx.dev/cli/#global-flags).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/cli/activate.md)
+
+Last updated:
+
+Pager
+
+[Previous pageCLI overview](https://mise.jdx.dev/cli/)
+
+[Next pagemise audit](https://mise.jdx.dev/cli/audit.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)

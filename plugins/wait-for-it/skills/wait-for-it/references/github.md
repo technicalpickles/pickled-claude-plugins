@@ -1,5 +1,12 @@
 # GitHub probes
 
+## PR checks, to a verdict
+
+Use `../ci-wait.sh <OWNER>/<REPO> <NUM>` in a background `Bash`. It reads
+public repos with unauthenticated `curl` (no credential prompts), falls back
+to `gh` for private ones, backs off from 10s to 2 minutes, and exits on a
+verdict. The recipes below are for watching something narrower.
+
 ## PR checks settling
 
 Use the shipped script — do not hand-roll a "count of non-pending checks"
