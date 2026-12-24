@@ -134,6 +134,28 @@ payload_with_tasks() { # payload_with_tasks <background_tasks JSON>
 @test "Stop waits while a background subagent runs, so its half-done setup can't block" {
   HK_STUB_STOP_OUT='{"decision":"block","reason":"Cannot find module `sqlalchemy` [missing-import]"}' \
     run bash "$STOP" <<< "$(payload_with_tasks '[{"id":"a1","type":"subagent","status":"running"}]')"
+}
+
+pushed_repo() { # make $PROJECT a clean git repo whose HEAD a remote-tracking ref has
+  git -C "$PROJECT" init -q
+  git -C "$PROJECT" add -A
+  git -C "$PROJECT" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm init
+  git -C "$PROJECT" update-ref refs/remotes/origin/main HEAD
+}
+
+@test "Stop is silent in a clean repo with nothing the remote lacks" {
+  pushed_repo
+
+  HK_STUB_STOP_OUT='{"decision":"block","reason":"x"}' run bash "$STOP" <<< "$(payload "$PROJECT")"
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -e "$CALLS" ]
+}
+
+@test "Stop waits while a background workflow runs, since its agents are subagents" {
+  HK_STUB_STOP_OUT='{"decision":"block","reason":"missing-import"}' \
+    run bash "$STOP" <<< "$(payload_with_tasks '[{"id":"w1","type":"workflow","status":"running"}]')"
 
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -150,6 +172,24 @@ payload_with_tasks() { # payload_with_tasks <background_tasks JSON>
     [ "$status" -eq 0 ]
     echo "$output" | jq -e '.decision == "block"' || { echo "expected a block with $tasks"; return 1; }
   done
+}
+
+@test "Stop checks a repo with an uncommitted change" {
+  pushed_repo
+  touch "$PROJECT/new.py"
+
+  run bash "$STOP" <<< "$(payload "$PROJECT")"
+
+  [ -e "$CALLS" ]
+}
+
+@test "Stop checks a repo with a commit no remote has" {
+  pushed_repo
+  git -C "$PROJECT" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm local --allow-empty
+
+  run bash "$STOP" <<< "$(payload "$PROJECT")"
+
+  [ -e "$CALLS" ]
 }
 
 @test "Stop is silent without an hk config" {
