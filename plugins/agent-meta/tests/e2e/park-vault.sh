@@ -47,7 +47,7 @@ run_case() { # name, prompt
   (cd "$work" && git init -q .)
   (cd "$work" && timeout 300 claude -p "$prompt" \
       --plugin-dir "$PLUGINS/agent-meta" --plugin-dir "$PLUGINS/second-brain" \
-      --add-dir "$VAULT" --add-dir "$BARE_VAULT" --permission-mode acceptEdits \
+      --add-dir "$VAULT" --add-dir "$BARE_VAULT" --setting-sources project --strict-mcp-config --disallowedTools "Bash(skift:*) Bash(gh:*)" --permission-mode acceptEdits \
       --allowedTools "Skill Read Write Edit Bash(git:*) Bash(ls:*) Bash(date:*) Bash(cat:*) Bash(printf:*)" \
       --output-format stream-json --verbose < /dev/null > "$ROOT/$name/out.jsonl" 2> "$ROOT/$name/err.txt")
   sid=$(python3 -c 'import json,sys

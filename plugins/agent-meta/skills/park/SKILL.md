@@ -33,6 +33,20 @@ Signal 3 requires an interactive caller. A headless or automated invocation must
 
 Pick once and commit. Do not switch modes mid-write.
 
+## Wrap-up Sweep
+
+Run this after picking the mode and before writing, so the file records the result. Idle checkpoints skip it, because nobody is there to watch.
+
+Do what else the park request asks first. The sweep itself never commits, pushes, merges or deploys.
+
+1. **Follow-ups.** File the unfinished work this session turned up that the Next Steps won't carry, in the tracker your instructions name. Search first and update an existing task instead of adding a second one. With no tracker named, list them in the file and create no tracker.
+2. **Task status.** Close each task this session finished and can show is finished (merged, deployed or tested). Update the ones it moved.
+3. **Status pages.** Update any status page or log your instructions say to keep current.
+4. **Worktrees and processes.** Remove a worktree this session created once its branch is merged and it is clean, without forcing. Keep the worktree this session runs in, and any holding ignored files that exist nowhere else. Stop the servers and background processes this session started.
+5. **Scratch.** Move anything worth keeping out of temp and scratch directories.
+
+In the closing message, above its fenced block, give one line for each thing filed, closed, updated, removed, stopped or moved, and for anything left behind with the reason (uncommitted or unpushed work, a denied command). If the sweep found nothing, say nothing about it.
+
 ## Before Writing
 
 1. Resolve session ID:
@@ -124,10 +138,10 @@ Use when the work is done and the user is walking away. There may be open thread
 
 ## Open Threads
 [Optional. Things noticed but not done. One line each.
-List follow-up candidates; don't file them in a tracker.]
+Give the task reference for each one the sweep filed.]
 ~~~
 
-**A Wrapped file has to earn its place.** Write one only when Key Decisions or Open Threads holds something the commits and PR do not show: a decision with its reason, a thread someone should pick up. List those two sections first. If both come out empty, or only restate the commit log, write no file. Say so in one line (`Nothing to record beyond the commits, so no file written.`) and stop, apart from Retiring below. Outcome alone is not a reason to write.
+**A Wrapped file has to earn its place.** Write one only when Key Decisions or Open Threads holds something the commits and PR do not show: a decision with its reason, a thread someone should pick up. List those two sections first. A thread the sweep already filed in a tracker does not count. If both come out empty, or only restate the commit log, write no file. Say so in one line (`Nothing to record beyond the commits, so no file written.`) and stop, apart from Retiring below. Outcome alone is not a reason to write.
 
 Close-out has no Resume Prompt and no Next Steps. If you find yourself wanting to write either, the work is probably a continuation: re-check the mode.
 

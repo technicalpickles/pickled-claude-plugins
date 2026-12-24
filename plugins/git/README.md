@@ -19,9 +19,10 @@ Best practices for creating git commits, handling pre-commit hooks, and managing
 Create, update, and comment on GitHub pull requests with focus on material impact, safety, and human reviewability.
 
 **Key principles:**
-- Safety first: All PR bodies written to `.scratch/pr-bodies/` before use
+- One flow for create and update: the title and body say what the branch does now
+- No approval stop for the user's own PRs; comments and other people's PRs still ask
 - Material impact: Focus on why changes matter, not metrics or file counts
-- Smart merge: Detect manual edits, only update when changes are material
+- Updates edit the live body in place, so hand edits survive; only when something is stale
 - Human-friendly: Concise, warm tone; assume busy reviewer
 
 ### git:inbox

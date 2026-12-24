@@ -44,6 +44,13 @@ class Step:
     workflow: str
     name: str
     state: str
+    started: int = 0  # epoch seconds, 0 when unknown
+    stopped: int = 0
+
+
+def _epoch(text: str) -> int:
+    text = text.strip()
+    return int(text) if text.isdigit() else 0
 
 
 def _error_text(stderr: str) -> str:
@@ -170,13 +177,14 @@ class WoodpeckerCli:
 
     def steps(self, repo: str, number: int) -> List[Step]:
         # ps templates take lowercase keys (.workflow, .step), unlike `pipeline ls`.
-        template = TAB.join(["{{.workflow.Name}}", "{{.step.Name}}", "{{.step.State}}"])
+        fields = ["workflow.Name", "step.Name", "step.State", "step.Started", "step.Stopped"]
+        template = TAB.join("{{.%s}}" % f for f in fields)
         out = self._run(["pipeline", "ps", repo, str(number), "--format", template])
         rows: List[Step] = []
         for line in ANSI_RE.sub("", out).splitlines():
             parts = line.split(TAB)
-            if len(parts) == 3 and parts[1].strip():
-                rows.append(Step(parts[0], parts[1], parts[2].strip()))
+            if len(parts) == 5 and parts[1].strip():
+                rows.append(Step(parts[0], parts[1], parts[2].strip(), _epoch(parts[3]), _epoch(parts[4])))
         return rows
 
     def errors(self, repo: str, number: int) -> List[str]:

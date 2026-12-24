@@ -1,5 +1,5 @@
-woodpecker	clone	success
-woodpecker	build	success
-woodpecker	test	failure
-woodpecker	package	skipped
-woodpecker	deploy	skipped
+woodpecker	clone	success	1790000000	1790000042
+woodpecker	build	success	1790000042	1790000084
+woodpecker	test	failure	1790000084	1790000126
+woodpecker	package	skipped	0	0
+woodpecker	deploy	skipped	0	0

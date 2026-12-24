@@ -26,7 +26,7 @@ def test_failed_pipeline_shows_marked_step_and_clean_log_tail():
         log=fixture("log_failed_ansi.txt"),
     )
     assert "\x1b" not in out
-    assert "woodpecker/test-web: failure  <- first failure" in out
+    assert "woodpecker/test-web: failure  -  <- first failure" in out
     assert "Log tail (test-web, last" in out
     assert "AssertionError: expected 2 to be 0" in out
 
@@ -105,3 +105,27 @@ def test_not_configured_points_at_setup_and_setup_doc():
     out = formatter.format_problem(WpError(WpError.NOT_CONFIGURED, "x"), "o/n")
     assert "woodpecker-cli setup" in out
     assert "references/setup.md" in out
+
+
+def test_step_durations_line_up_and_cover_missing_times():
+    step_list = [
+        Step("woodpecker", "clone", "success", 1000, 1005),
+        Step("woodpecker", "build", "success", 1005, 1005 + 3723),
+        Step("woodpecker", "test", "running", 5000, 0),
+        Step("woodpecker", "lint", "killed", 5000, 0),
+        Step("woodpecker", "deploy", "pending"),
+        Step("woodpecker", "notify", "skipped", 0, 5001),
+    ]
+    pipeline = Pipeline(11, "running", "b2" * 20, "main", "push")
+    out = formatter.format_pipeline(
+        "o/n", pipeline, step_list, states.assess("running", step_list), None, 50, now=5090
+    )
+    assert (
+        "Steps:\n"
+        "  woodpecker/clone: success   5s\n"
+        "  woodpecker/build: success   1h02m03s\n"
+        "  woodpecker/test: running    1m30s so far\n"
+        "  woodpecker/lint: killed     -  <- first failure\n"
+        "  woodpecker/deploy: pending  -\n"
+        "  woodpecker/notify: skipped  -\n"
+    ) in out
