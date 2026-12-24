@@ -19,7 +19,7 @@ Identify the failed layer before debugging:
 
 - `lefthook` or `hook: pre-push` → pre-push hook failed; transport was fine
 - `Permission denied (publickey)` → SSH auth refused
-- `! [rejected]` / `non-fast-forward` → push needs rebase
+- `! [rejected]` / `non-fast-forward` → the remote has commits your local branch lacks. Run `git fetch origin <branch>`, then `git merge origin/<branch>`, and push again. Use the `git:update` skill if the merge conflicts. Do not rebase or force-push, unless the workflow you're in owns that rebase.
 
 A wall of test or coverage output is NOT an SSH problem. The hook ran tests, the tests failed, the push was blocked.
 

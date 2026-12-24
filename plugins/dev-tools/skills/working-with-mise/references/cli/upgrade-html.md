@@ -1,74 +1,177 @@
----
-title: "mise upgrade | mise-en-place"
-meta:
-  description: "mise-en-place documentation"
----
-
 # `mise upgrade` [​](#mise-upgrade)
 
-- **Usage**: `mise upgrade [FLAGS] [TOOL@VERSION]…`
-- **Aliases**: `up`
-- **Source code**: [`src/cli/upgrade.rs`](https://github.com/jdx/mise/blob/main/src/cli/upgrade.rs)
+- **Usage:** `mise upgrade [FLAGS] [INSTALLED_TOOL@VERSION]…`
+- **Aliases:** `up`
+- **Effect:** modifies state
+- **Source code:** [`src/cli/upgrade.rs`](https://github.com/jdx/mise/blob/main/src/cli/upgrade.rs)
 
-Upgrades outdated tools
+Upgrade outdated tools
 
-By default, this keeps the range specified in mise.toml. So if you have node@20 set, it will upgrade to the latest 20.x.x version available. See the `--bump` flag to use the latest version and bump the version in mise.toml.
+By default, keeps the range in mise.toml: with `node = "20"`, it installs the newest 20.x release. Use `--bump` to upgrade to the newest release overall and update the version in mise.toml. Also updates mise.lock when lockfiles are enabled; see <https://mise.jdx.dev/dev-tools/mise-lock.html>
 
-This will update mise.lock if it is enabled, see [https://mise.jdx.dev/configuration/settings.html#lockfile](https://mise.jdx.dev/configuration/settings.html#lockfile)
+A run that names no tools also moves the skills `[skills]` declares to what their `ref` or `version` names now, unless it is `--interactive` or `--vulnerable`. With `--bump`, a `version` moves to the newest release first.
+
+The version you upgraded from is removed after the `upgrade.prune_after` setting's grace period unless a tracked config or tool stub still uses it. Pass `--prune` to remove it now or `--no-prune` to keep it. A replaced system install that needs `sudo` to remove is kept instead, because later commands never prompt for a password; pass `--prune` or run `mise prune --system` to remove it.
 
 ## Arguments [​](#arguments)
 
-### `[TOOL@VERSION]…` [​](#tool-version)
+- **`[INSTALLED_TOOL@VERSION]…`** — Tools to upgrade, such as node@20 python@3.10
 
-Tool(s) to upgrade e.g.: node@20 python@3.10 If not specified, all current tools will be upgraded
+  Upgrades every configured tool when omitted.
 
 ## Flags [​](#flags)
 
-### `-i --interactive` [​](#i-interactive)
+- **`-b --bump`** — Upgrade past the configured range to the newest release, and update the config to match
 
-Display multiselect menu to choose which tools to upgrade
+  The config keeps its precision: `node = "20"` becomes `node = "22"`, and `node = "20.0.0"` becomes `node = "22.1.0"`. If you name a version on the command line ( `node@latest`, `node@3`, or `node@prefix:3`), that request is written instead; `mise upgrade node@latest --bump` writes `latest`. With the `pin` setting on, a version request such as `node@3` is written as the version it resolved to, and a bare `mise upgrade --bump` writes the resolved version for every request that is not exact, such as `latest` or `20`. Requests that do not come from a config file mise can write, such as `MISE_NODE_VERSION`, are upgraded but not written.
+- **`--pin`** — With --bump, write the resolved version instead of keeping the request's precision
 
-### `-j --jobs <JOBS>` [​](#j-jobs-jobs)
+  `node = "latest"` and `node = "20"` become `node = "24.14.0"`. A named request such as `node@3` is written as the version it resolved to. Make this the default with the `pin` setting ( `MISE_PIN=1`).
+- **`-i --interactive`** — Choose which tools to upgrade from a multiselect menu
+- **`-j --jobs <JOBS>`** — Number of jobs to run in parallel (default: the `jobs` setting)
 
-Number of jobs to run in parallel [default: 4]
+  **Environment Variable:** `MISE_JOBS`
+- **`-n --dry-run`** — Show what would change without changing anything
+- **`-x --exclude <INSTALLED_TOOL>`** — Tools to exclude from upgrading, such as go python
+- **`--vulnerable`** — Only upgrade tools with a known vulnerability
 
-### `-l --bump` [​](#l-bump)
+  Looks up the installed versions in OSV.dev, as `mise audit` does, and upgrades only the affected tools: within their configured range, or to the newest release with `--bump`. Warns about affected tools that have no newer version to upgrade to, and about upgrades that are still affected.
+- **`--dry-run-code`** — Like --dry-run, but exit with code 1 if there are outdated tools
 
-Upgrades to the latest version available, bumping the version in mise.toml
+  Use it in scripts that check whether tools need upgrading.
+- **`--inactive`** — Also upgrade installed tools that the current config does not request
+- **`-g --global`** — Only upgrade tools defined in the global config
 
-For example, if you have `node = "20.0.0"` in your mise.toml but 22.1.0 is the latest available, this will install 22.1.0 and set `node = "22.1.0"` in your config.
+  Upgrades the requests in the global and system config (\~/.config/mise/config.toml, /etc/mise/config.toml), even where a project config or a `MISE_<TOOL>_VERSION` environment variable sets its own version of the tool. It runs as if from outside any project, so project config, lockfiles, and `[env]` are neither read nor changed. Tools that update themselves, such as coding agents, run this instead of their own updater; see <https://mise.jdx.dev/dev-tools/self-updating-tools.html>
+- **`--local`** — Deprecated alias for --no-global
 
-It keeps the same precision as what was there before, so if you instead had `node = "20"`, it would change your config to `node = "22"`.
+  Removed in mise 2027.7.0.
+- **`--no-global`** — Only upgrade tools defined in project config files
 
-### `-n --dry-run` [​](#n-dry-run)
+  Skips tools defined in the global config (\~/.config/mise/config.toml) and tools set through `MISE_<TOOL>_VERSION` environment variables.
+- **`--deps`** — Also run dependency upgrade providers in the current directory (experimental)
 
-Just print what would be done, don't actually do it
+  Implies --no-global. Runs `mise deps upgrade` after upgrading the tools. With --pr, include project updates (including go.mod) in the same PR. With --dry-run, list the package manager commands without running them. --bump also moves the `version` of each `[skills]` entry, but only when no tool is named. It does not apply to project packages. An explicit --minimum-release-age also applies to them within their manifest ranges.
 
-### `--raw` [​](#raw)
+  The npm provider updates the first existing lockfile. It checks aube-lock.yaml, pnpm-lock.yaml, bun.lock, yarn.lock, npm-shrinkwrap.json and package-lock.json, in that order.
+- **`--minimum-release-age <MINIMUM_RELEASE_AGE>`** — Only upgrade to versions released before this date or older than this duration
 
-Directly pipe stdin/stdout/stderr from plugin to user Sets --jobs=1
+  Supports absolute dates such as "2024-06-01" and relative durations such as "90d" or "1y".
 
-Examples:
+  Applies only to requests that can match several versions, such as "20" or "latest". Exact versions such as "22.5.0" are not filtered.
+- **`--no-prune`** — Do not uninstall the versions that were upgraded away from
+
+  The old version is left in place and is not scheduled for removal. Use this when something outside mise points at the install directory.
+
+  Set `upgrade.auto_prune = false` to make this the default.
+- **`--prune`** — Immediately uninstall the versions that were upgraded away from
+
+  Use this to bypass `upgrade.prune_after`, or to override `upgrade.auto_prune = false` for a single run.
+- **`--raw`** — Connect the install commands' stdin, stdout, and stderr to the terminal
+
+  Implies `--jobs=1`.
+- **`--pr`** — Commit the upgrade to a branch and open a GitHub pull request for it
+
+  Upgrades as usual, then commits what changed in the project's config files and lockfiles to the `mise/upgrade` branch ( `--pr-branch`), pushes it to the `origin` remote, and opens a pull request against the current branch ( `--pr-base`). The description lists each tool's old and new version, a link to the release notes where the backend knows one, and the advisories `mise audit` reports for the old version but not the new.
+
+  All upgrades go into one pull request. A later run force-pushes the same branch and rewrites the open pull request instead of opening another. A run that changes nothing closes the pull request mise opened once every file its commit changed is the same on the base branch, unless the pull request also carries commits the base lacks. A branch whose tip is not mise's own commit, such as a fix someone pushed or an amended commit with changed files, is left alone until it is deleted. An amend that changes only the message is replaced. Only project config is upgraded, as with `--no-global`, and the versions upgraded from stay installed: the checkout is left as it was, and the upgrade lives on the branch.
+
+  With `[upgrade_prs]` in mise.toml, each group there gets a pull request of its own on its own branch, and the tools and packages to upgrade, `--bump` and the release age come from the groups; see <https://mise.jdx.dev/dev-tools/mise-lock.html#upgrade-pull-request-groups>. A group that fails is reported and the others still run.
+
+  Needs a clean working tree and a GitHub token (see <https://mise.jdx.dev/dev-tools/github-tokens.html>). Experimental.
+- **`--group <GLOB>`** — With --pr, run only the `[upgrade_prs]` groups whose names match this glob, or a comma-separated list of them (repeatable)
+- **`--json`** — With --pr --dry-run, print the `[upgrade_prs]` groups' pull requests as JSON
+
+  Lists each pull request's group, branch, directory, tools and packages.
+- **`--pr-branch <BRANCH>`** — Branch to push the upgrade to \[default: mise/upgrade]
+- **`--pr-rebase <NUMBER>`** — With --pr, redo this pull request from the latest commit of its base branch
+
+  This is what ticking the rebase box mise comments on an upgrade pull request asks for; the workflow `mise generate github-action --upgrade-pr` writes runs it. The pull request must be open, on a branch of this repository, opened by mise, with that box ticked, and the checkout must be at the latest commit of its base. Commits someone else pushed to its branch are replaced, and the box is unticked again. With `[upgrade_prs]`, only that pull request of the group its branch belongs to is updated; without, its branch must be the one --pr-branch names.
+- **`--pr-base <BRANCH>`** — Branch the pull request targets \[default: the current branch]
+- **`--pr-verify <TASK>`** — Run this task after upgrading, and open no pull request if it fails
+
+  The task runs as with `mise run --force`, so outputs from before the upgrade do not count. A task that changes a config file mise loaded, creates one in the repository, or changes a lockfile in the repository stops the pull request too; other files it writes are not committed.
+- **`--pr-title <TITLE>`** — Title of the pull request and its commit
+
+  Defaults to `Upgrade node to 22.3.0` for one tool, or `Upgrade 3 tools (node, python, go)` for several.
+- **`-h --help`** — Print help
+
+## Examples [​](#examples)
+
+Upgrade every configured tool within its range
 
 ```
-# Upgrades node to the latest version matching the range in mise.toml
-$ mise upgrade node
-
-# Upgrades node to the latest version and bumps the version in mise.toml
-$ mise upgrade node --bump
-
-# Upgrades all tools to the latest versions
-$ mise upgrade
-
-# Upgrades all tools to the latest versions and bumps the version in mise.toml
-$ mise upgrade --bump
-
-# Just print what would be done, don't actually do it
-$ mise upgrade --dry-run
-
-# Upgrades node and python to the latest versions
-$ mise upgrade node python
-
-# Show a multiselect menu to choose which tools to upgrade
-$ mise upgrade --interactive
+mise upgrade
 ```
+
+Upgrade only node
+
+```
+mise upgrade node
+```
+
+Upgrade every tool to its newest release and update mise.toml
+
+```
+mise upgrade --bump
+```
+
+Show what would be upgraded
+
+```
+mise upgrade --dry-run
+```
+
+Upgrade everything except go
+
+```
+mise upgrade --exclude go
+```
+
+Choose tools from a menu
+
+```
+mise upgrade --interactive
+```
+
+Upgrade only tools with a known vulnerability (see `mise audit`)
+
+```
+mise upgrade --vulnerable
+```
+
+Upgrade claude within the global config's request, leaving project config alone
+
+```
+mise upgrade --global claude
+```
+
+Open a GitHub pull request that upgrades every tool and relocks mise.lock
+
+```
+mise upgrade --bump --pr
+```
+
+Deprecation:
+
+The `-l` shorthand for `--bump` is deprecated and will be removed in mise 2027.8.5. Use `-b` or `--bump` instead.
+
+The `--local` flag is deprecated in favor of `--no-global`. mise warns about it from 2027.1.0 and removes it in 2027.7.0.
+
+## Related documentation [​](#related-documentation)
+
+- [Upgrading tools](https://mise.jdx.dev/dev-tools/#upgrade-tools).
+- [All commands](https://mise.jdx.dev/cli/).
+- [Global flags and argument syntax](https://mise.jdx.dev/cli/#global-flags).
+
+[Edit this page](https://github.com/jdx/mise/edit/main/docs/cli/upgrade.md)
+
+Last updated:
+
+Pager
+
+[Previous pagemise unuse](https://mise.jdx.dev/cli/unuse.html)
+
+[Next pagemise use](https://mise.jdx.dev/cli/use.html)
+
+MIT License·Copyright © 2026· [![](https://github.com/jdx.png?size=96)jdx.dev](https://jdx.dev)
