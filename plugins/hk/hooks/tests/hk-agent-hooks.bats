@@ -137,9 +137,12 @@ payload_with_tasks() { # payload_with_tasks <background_tasks JSON>
 }
 
 pushed_repo() { # make $PROJECT a clean git repo whose HEAD a remote-tracking ref has
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com
+  export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
   git -C "$PROJECT" init -q
   git -C "$PROJECT" add -A
-  git -C "$PROJECT" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm init
+  git -C "$PROJECT" commit -qm init
   git -C "$PROJECT" update-ref refs/remotes/origin/main HEAD
 }
 
@@ -185,7 +188,7 @@ pushed_repo() { # make $PROJECT a clean git repo whose HEAD a remote-tracking re
 
 @test "Stop checks a repo with a commit no remote has" {
   pushed_repo
-  git -C "$PROJECT" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm local --allow-empty
+  git -C "$PROJECT" commit -qm local --allow-empty
 
   run bash "$STOP" <<< "$(payload "$PROJECT")"
 
