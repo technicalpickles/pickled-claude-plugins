@@ -205,3 +205,37 @@ assert_quiet() {
 
   assert_blocks sqlalchemy
 }
+
+# --- the escape hatch ---
+
+@test "switched off: git config silences the hook, in worktrees too, until unset" {
+  clone_of "$MISSING_IMPORT"
+  echo 'x = 2' > "$REPO/app.py"
+  git -C "$REPO" config claude.hkStopHook false
+
+  run stop_with
+  assert_quiet
+
+  # A manual check still tells the truth.
+  run hk --cd "$REPO" run check --safe
+  [ "$status" -ne 0 ]
+
+  git -C "$REPO" worktree add -q "$BATS_TEST_TMPDIR/wt" -b wt
+  REPO="$BATS_TEST_TMPDIR/wt" run stop_with
+  assert_quiet
+
+  git -C "$REPO" config --unset claude.hkStopHook
+  run stop_with
+  assert_blocks sqlalchemy
+}
+
+@test "switched off: the global setting covers every repo" {
+  clone_of "$MISSING_IMPORT"
+  echo 'x = 2' > "$REPO/app.py"
+  export GIT_CONFIG_GLOBAL="$BATS_TEST_TMPDIR/gitconfig"
+  git config --global claude.hkStopHook false
+
+  run stop_with
+
+  assert_quiet
+}
