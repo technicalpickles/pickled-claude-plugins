@@ -2,9 +2,9 @@
 """Gather raw facts for inflight pages -> <state-dir>/facts.json. Read-only.
 
 Usage: gather.py [DAYS=14] [--config-dir D] [--state-dir D] [--github-user U]
-                 [--repo-roots P1,P2 | --repo-root P ...] [--task-backend taskwarrior|none]
+                 [--repo-roots P1,P2 | --repo-root P ...] [--task-backend taskwarrior|skift|none]
 Settings not given on the command line come from <config-dir>/settings.json
-(github_user, repo_roots, task_backend: "taskwarrior" or "none").
+(github_user, repo_roots, task_backend: "taskwarrior", "skift" or "none").
 
 Credential brokers can approve every `gh` invocation separately, so this makes a fixed number of gh
 calls, at most three: open PRs, merged PRs (one search per day, since a search returns at most 100),
@@ -23,7 +23,7 @@ ap.add_argument("--state-dir", default=os.path.join(ROOT, "data"))
 ap.add_argument("--github-user")
 ap.add_argument("--repo-root", action="append")
 ap.add_argument("--repo-roots", help="comma-separated; same as repeating --repo-root")
-ap.add_argument("--task-backend", choices=["taskwarrior", "none"])
+ap.add_argument("--task-backend", choices=["taskwarrior", "skift", "none"])
 args = ap.parse_args()
 try:
     SETTINGS = json.load(open(os.path.join(os.path.expanduser(args.config_dir), "settings.json")))
@@ -158,13 +158,38 @@ def js(cmd, default):
     except Exception: return default
 
 
-tasks = []
-for status, extra in (() if TASKS == "none" else (("pending", []), ("completed", [f"end.after:{SINCE}"]))):
-    for t in js(["task", *extra, f"status:{status}", "export"], []):
-        tasks.append({"uuid": t["uuid"], "id8": t["uuid"][:8], "project": t.get("project", ""),
-                      "tags": t.get("tags", []), "desc": t["description"], "status": t["status"],
-                      "end": local_ymd(t.get("end", "")), "urgency": t.get("urgency", 0),
-                      "annotations": [x["description"] for x in t.get("annotations", [])]})
+def taskwarrior_tasks():
+    out = []
+    for status, extra in (("pending", []), ("completed", [f"end.after:{SINCE}"])):
+        for t in js(["task", *extra, f"status:{status}", "export"], []):
+            out.append({"uuid": t["uuid"], "id8": t["uuid"][:8], "project": t.get("project", ""),
+                        "tags": t.get("tags", []), "desc": t["description"], "status": t["status"],
+                        "end": local_ymd(t.get("end", "")), "urgency": t.get("urgency", 0),
+                        "annotations": [x["description"] for x in t.get("annotations", [])]})
+    return out
+
+
+# skift has no close date, so only open nodes are gathered and "What happened" shows no finished tasks.
+# A node's reference ("slug#N") stands in for the 8-hex prefix everywhere a task is cited.
+SKIFT_URGENCY = {"p0": 10, "p1": 8, "p2": 5, "p3": 3, "p4": 1}
+
+
+def skift_tasks():
+    out, token = [], ""
+    while True:
+        page = js(["skift", "node", "list", "--status", "open", "--view", "full", "--page-size", "1000", "-o", "json",
+                   *(["--page-token", token] if token else [])], {})
+        for n in page.get("nodes", []):
+            ref = n["reference"]
+            out.append({"uuid": ref, "id8": ref, "project": ref.rpartition("#")[0], "tags": n.get("labels", []),
+                        "desc": n["title"], "status": "pending", "end": "",
+                        "urgency": SKIFT_URGENCY.get(n.get("priority"), 0),
+                        "annotations": [n["body"]] if n.get("body") else []})
+        token = page.get("next_page_token", "")
+        if not token: return out
+
+
+tasks = {"taskwarrior": taskwarrior_tasks, "skift": skift_tasks}.get(TASKS, list)()
 
 trees = []
 for gh_dir in REPO_ROOTS:
@@ -178,7 +203,7 @@ for gh_dir in REPO_ROOTS:
             trees.append({"repo": r, "dirty": dirty, "status": head})
 
 out = {"generated": datetime.datetime.now().isoformat(timespec="minutes"), "days": DAYS, "since": SINCE,
-       "prs": prs, "merged": merged, "tasks": tasks, "trees": trees}
+       "prs": prs, "merged": merged, "tasks": tasks, "task_backend": TASKS, "trees": trees}
 os.makedirs(STATE, exist_ok=True)
 json.dump(out, open(os.path.join(STATE, "facts.json"), "w"), indent=1)
 # ledger.json keeps every merged PR ever gathered, so "Shipped, by repo" outlives the gather window.

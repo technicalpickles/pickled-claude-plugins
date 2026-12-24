@@ -29,8 +29,8 @@
     "task_backend": {
       "type": "string",
       "title": "Task backend",
-      "description": "Where tasks come from. 'none' skips tasks entirely.",
-      "options": ["taskwarrior", "none"],
+      "description": "Where tasks come from: taskwarrior (the `task` CLI) or skift (open nodes from the `skift` CLI, cited as slug#N). 'none' skips tasks entirely.",
+      "options": ["taskwarrior", "skift", "none"],
       "default": "taskwarrior"
     }
   }

@@ -13,7 +13,7 @@ Accepts a PR URL, `{repo}#{number}`, `#{number}` or a bare number (infer owner/r
 
 1. `gh pr view <number> --json title,body,author,state,baseRefName,headRefName,url,reviews,reviewRequests`
 2. `git fetch origin <headRefName>` before creating the worktree.
-3. Create the worktree with `superpowers:using-git-worktrees`, which picks the directory and honors the user's worktree tool. Name it `pr-<number>-<2-3-word-description>` (e.g. `pr-1234-add-oauth`).
+3. Create the worktree with `git:git-worktrees`, which honors the user's worktree tool and branches from the right base. Name it `pr-<number>-<2-3-word-description>` (e.g. `pr-1234-add-oauth`).
 4. Report: title, author, `head -> base`, full URL, a 1-3 sentence summary of the PR body, changed files grouped by directory, review status (existing reviews, requested reviewers), and the worktree path.
 
 ## Branches and refs

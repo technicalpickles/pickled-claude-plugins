@@ -33,6 +33,20 @@ Signal 3 requires an interactive caller. A headless or automated invocation must
 
 Pick once and commit. Do not switch modes mid-write.
 
+## Wrap-up Sweep
+
+Run this after picking the mode and before writing, so the file records the result. Idle checkpoints skip it, because nobody is there to watch.
+
+Do what else the park request asks first. The sweep itself never commits, pushes, merges or deploys.
+
+1. **Follow-ups.** File the unfinished work this session turned up that the Next Steps won't carry, in the tracker your instructions name. Search first and update an existing task instead of adding a second one. With no tracker named, list them in the file and create no tracker.
+2. **Task status.** Close each task this session finished and can show is finished (merged, deployed or tested). Update the ones it moved.
+3. **Status pages.** Update any status page or log your instructions say to keep current.
+4. **Worktrees and processes.** Remove a worktree this session created once its branch is merged and it is clean, without forcing. Keep the worktree this session runs in, and any holding ignored files that exist nowhere else. Stop the servers and background processes this session started.
+5. **Scratch.** Move anything worth keeping out of temp and scratch directories.
+
+In the closing message, above its fenced block, give one line for each thing filed, closed, updated, removed, stopped or moved, and for anything left behind with the reason (uncommitted or unpushed work, a denied command). If the sweep found nothing, say nothing about it.
+
 ## Before Writing
 
 1. Resolve session ID:
@@ -43,9 +57,13 @@ Pick once and commit. Do not switch modes mid-write.
 3. Resolve output location, in order:
    1. Injected context has a `Park vault:` line and `<vault>/CLAUDE.md` has a `## Parking` section with a `Location:` → that folder, relative to the vault. The section supplies only the location; filenames follow this skill.
    2. Otherwise `.parkinglot/` in project root (verify it is gitignored). This also covers a vault with no `## Parking` section.
+3a. Pick the **topic** for the heading (`# Parked: [Topic]`). When a session resumes this file, a hook uses the topic as that session's title, so write it as a title: three to six words naming the work, not the action ("herdr nvim comments", not "Parking the herdr work" or "Session handoff"). Keep it under 60 characters; the hook cuts it there. The same words go in the filename slug.
 4. Get the timestamp with `date +%Y%m%d%H%M`. Every filename starts with it, then a single space.
 5. Resolve the file's **absolute path**, whichever location it lands in. Every place this skill writes `[path]` takes that absolute path, because a relative path only resolves from one directory and a resumed session often starts elsewhere.
-6. Find the **predecessor**. When this session was resumed from a park, the transcript holds an `unpark <file>` invocation (a typed line or an `unpark` skill call with a path). The file it names is the predecessor, as an absolute path. With several, take the latest. With none, there is no predecessor: skip the `Supersedes` line and the whole Superseding section.
+6. Find the **predecessor**: a handoff this session resumed (its file has a `**Resumed:**` line with this session's ID) or wrote earlier, whose heading is still `Parked:` or `Checkpoint:`. Take the path from where it was resumed or written, not from what the user first typed, since `unpark` may have moved on to a successor. Then account for every one of its Next Steps. Each must be finished, carried into the Next Steps of the file you are about to write, or dropped by the user in so many words.
+   - All accounted for: it is a predecessor. Write its `Supersedes` line and run Retiring below. If several qualify, give each its own `Supersedes` line and retire each.
+   - Any step left over (a close-out with work remaining, or a park about something else): leave that handoff alone, write no `Supersedes` line for it, and say in the closing message `Left [path] live: [the unfinished step].`
+   - No such handoff: skip the `Supersedes` line and the Retiring section.
 
 ## Continuation Template
 
@@ -120,10 +138,10 @@ Use when the work is done and the user is walking away. There may be open thread
 
 ## Open Threads
 [Optional. Things noticed but not done. One line each.
-List follow-up candidates; don't file them in a tracker.]
+Give the task reference for each one the sweep filed.]
 ~~~
 
-**A Wrapped file has to earn its place.** Write one only when Key Decisions or Open Threads holds something the commits and PR do not show: a decision with its reason, a thread someone should pick up. List those two sections first. If both come out empty, or only restate the commit log, write no file. Say so in one line (`Nothing to record beyond the commits, so no file written.`) and stop, apart from Superseding below. Outcome alone is not a reason to write.
+**A Wrapped file has to earn its place.** Write one only when Key Decisions or Open Threads holds something the commits and PR do not show: a decision with its reason, a thread someone should pick up. List those two sections first. A thread the sweep already filed in a tracker does not count. If both come out empty, or only restate the commit log, write no file. Say so in one line (`Nothing to record beyond the commits, so no file written.`) and stop, apart from Retiring below. Outcome alone is not a reason to write.
 
 Close-out has no Resume Prompt and no Next Steps. If you find yourself wanting to write either, the work is probably a continuation: re-check the mode.
 
@@ -138,16 +156,22 @@ Written when a watchdog parks a session near its prompt-cache expiry, not when a
 
 The labels tell a later `park` call in this same session what already happened here.
 
-## Superseding the predecessor
+## Retiring the predecessor
 
-Runs after the new file is written, and only when step 6 found a predecessor. A close-out that wrote no file still runs it.
+Runs after the new file is written, and only for a predecessor that passed step 6. A close-out that wrote no file still runs it. Never delete or move the predecessor: it holds detail the new file does not restate.
 
 1. When a file was written, confirm it exists (`ls` its absolute path). If it is missing, stop and leave the predecessor. When the close-out wrote no file, there is nothing to confirm: go on.
-2. Read the predecessor's first heading. Delete it only if it is `Parked:` or `Checkpoint:`. A `Wrapped:` record is not a handoff, and a missing file needs nothing.
-3. Delete that one file by its exact absolute path (`rm "[predecessor path]"`). No glob, no directory, no other file, even a similar-looking sibling.
-4. Say so in the closing message with the path: `Deleted [predecessor path], the handoff this session resumed.` The vault is not a git repo, so only sync history can bring it back.
+2. Read the predecessor's first heading. Retire it only if it is `Parked:` or `Checkpoint:`. `Wrapped:` is a record, `Retired:` is already retired, and a missing file needs nothing.
+3. Replace the heading line with these lines, in one edit. Change nothing else in the file.
 
-The `Supersedes` line stays in the new file as the record of what it replaced.
+   ```markdown
+   # Retired: [Topic]
+
+   **Retired:** [Date/time], [reason]
+   ```
+
+   The reason is `superseded by [absolute path of the new file]`, or `closed out by session [session ID], nothing to record` when no file was written.
+4. Say so in the closing message with the path: `Retired [predecessor path], the handoff this session resumed.`
 
 ## After Writing
 
@@ -161,7 +185,11 @@ Parked. Resume in a new session:
 ```
 unpark [path]
 ```
+
+To mark this session as parked: `/rename Parked: [topic]`
 ~~~
+
+The `/rename` line is a hint for the user. A model can't set a session title, and the title hook only runs on a prompt.
 
 Close-out:
 

@@ -34,7 +34,7 @@ one() { # scenario rep
 
 $(cat "$HERE/scenarios/$sc.md")"
   (cd "$d/work" && timeout 420 claude -p "$prompt" \
-      --plugin-dir "$plugin" "${extra[@]}" --permission-mode acceptEdits \
+      --plugin-dir "$plugin" "${extra[@]}" --setting-sources project --strict-mcp-config --disallowedTools "Bash(skift:*) Bash(gh:*)" --permission-mode acceptEdits \
       --allowedTools "Skill Read Write Edit Bash(git:*) Bash(ls:*) Bash(date:*) Bash(cat:*) Bash(printf:*) Bash(pwd:*)" \
       --output-format stream-json --verbose < /dev/null > "$d/out.jsonl" 2> "$d/err.txt")
   echo "done $label/$sc-$rep"

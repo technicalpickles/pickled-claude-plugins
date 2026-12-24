@@ -52,7 +52,11 @@ Shallow pass catches obvious cases (typos, renames, style). Deep-dive is where t
 
 ### 5. Apply rigor to Invalid verdicts
 
-For any Invalid, apply **superpowers:receiving-code-review**: verify the reviewer's claim is actually wrong (don't just disagree because fixing is annoying), acknowledge the concern even when disagreeing, and plan a reply that explains the reasoning. That skill was written for agent reviews; the core rigor applies equally to humans.
+For any Invalid, hold the same bar as for a fix:
+
+- Verify the reviewer's claim is actually wrong against the code at HEAD. Don't disagree because fixing is annoying.
+- Acknowledge the concern even when disagreeing, and plan a reply that explains the reasoning with evidence (file, line, test).
+- No performative agreement. Skip "you're absolutely right" and "great catch"; state what's true and what you'll do.
 
 ### 6. Report back
 

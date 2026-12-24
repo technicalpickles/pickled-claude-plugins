@@ -59,3 +59,21 @@ SCRIPT_EOF
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+@test "checks sb-run calls" {
+  write_fake_diagnose 1 "sb CLI is not available (npx exited 1)."
+
+  run bash -c "echo '{\"tool_input\": {\"command\": \"sb-run vault info\"}}' | CLAUDE_PLUGIN_ROOT='$FAKE_ROOT' python3 '$HOOK'"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"additionalContext"* ]]
+}
+
+@test "doesn't treat prose containing sb as an sb call" {
+  write_fake_diagnose 1 "should never run"
+
+  run bash -c "echo '{\"tool_input\": {\"command\": \"echo fix the sb thing\"}}' | CLAUDE_PLUGIN_ROOT='$FAKE_ROOT' python3 '$HOOK'"
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}

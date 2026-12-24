@@ -3,7 +3,7 @@ description: Search your second brain using semantic search
 argument-hint: <query>
 allowed-tools:
   - Read(~/.claude/vaults/**/*.md)
-  - Bash(npx @techpickles/sb:*)
+  - Bash(sb-run:*)
   - Bash(which:qmd)
   - Bash(qmd:query *)
   - Bash(qmd:collection list)
@@ -44,8 +44,10 @@ Then configure a collection:
 
 Get the qmd collection name via sb:
 
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
-npx @techpickles/sb config qmd-collection
+sb-run config qmd-collection
 ```
 
 This returns the configured collection name (defaults to `second-brain` if not set).

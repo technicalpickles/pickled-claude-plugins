@@ -78,7 +78,7 @@ When adapting a Claude Code skill into a claude.ai skill, start here:
      Johnny Decimal layout, which the source `second-brain:capture` skill reads live
      from the vault's `CLAUDE.md` but a claude.ai skill can't.
 
-**Either way**, the port goes through the full `superpowers:writing-skills` TDD process
+**Either way**, the port goes through the full skill-testing TDD process
 (baseline subagent runs, rationalization tables) before being considered done. The
 checklist above changes *what* needs adapting — it doesn't change whether the result
 gets tested like any other skill.

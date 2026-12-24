@@ -15,7 +15,7 @@ dir=$(cd "${1:-$PWD}" 2>/dev/null && pwd -P) || exit 0
 
 vaults_json="${SB_VAULTS_JSON:-}"
 if [ -z "$vaults_json" ]; then
-  vaults_json=$(npx @techpickles/sb config vaults 2>/dev/null) || exit 0
+  vaults_json=$("$(dirname "$0")/../bin/sb-run" config vaults 2>/dev/null) || exit 0
 fi
 
 best_name=""

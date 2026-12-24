@@ -8,7 +8,7 @@ allowed-tools:
   - Read(~/.claude/vaults/**/*.md)
   - Edit(~/.claude/vaults/**/*.md)
   - Write(~/.claude/vaults/**/*.md)
-  - Bash(npx @techpickles/sb:*)
+  - Bash(sb-run:*)
   - Bash(ls:*)
 ---
 
@@ -62,13 +62,15 @@ Read `CLAUDE.md` at vault root for:
 
 Get the daily note path using sb:
 
+`sb-run` ships with this plugin and is already on PATH. Call it directly, without a `command -v` check and without piping its output through other commands.
+
 ```bash
-npx @techpickles/sb daily path
+sb-run daily path
 ```
 
 **If argument provided:** Pass the date to sb:
 ```bash
-npx @techpickles/sb daily path --date "{YYYY-MM-DD}"
+sb-run daily path --date "{YYYY-MM-DD}"
 ```
 
 sb returns the full path to the daily note based on .obsidian config.
