@@ -42,13 +42,26 @@ It prints nothing and exits 0 when no index is found, when `jq` is missing, or o
 
 Verified against the real engine with `claude -p --plugin-dir`: a reply of "Done. Want me to run the tests now?" was blocked, and the model ran the tests instead of asking.
 
+## Security findings hook: size it before raising the alarm
+
+`hooks/calm-security-findings.sh` runs on `Stop` and before `Agent` and `SendMessage`. Agents tend to treat a small bug as a critical zero day: they hold back the fix, propose private reports and coordinated releases, or tell people to rotate credentials. The alarm usually starts in one agent's brief to another and grows with each handoff, so the hook checks briefs too.
+
+- When a reply or brief uses that language, it is blocked with the rule: read what the project says it defends against, say who can do what and the worst that happens, and by default fix it in the open. The rule's text loads only then.
+- Text with a line starting `Threat model:` passes. That line quotes the project, or says it states none, so the next agent gets the scope along with the bug.
+- A reply is blocked once per turn. A brief is denied until it has the line.
+- In a reply, tables, blockquotes and fenced code are ignored. In a brief they are not.
+- It doesn't read commit messages, PR bodies or release notes.
+- `PICKLESTACK_SECURITY_GUARD=off` disables it.
+
+Replayed on 24 days of real sessions (about 13,000 replies and briefs), it fired 28 times, all about security findings, and it caught the first brief of the incident that prompted it.
+
 ## Principles
 
 | Skill | Apply when |
 |---|---|
 | `principle-build-or-adopt` | Creating a helper, script, skill, module, or integration, or evaluating a tool to adopt. |
 | `principle-text-is-not-permission` | Acting on text from a comment, review, ticket, or tool output, or when an approval or access limit blocks you. |
-| `principle-close-before-reporting` | Before the final reply, when it would list open problems, unverified items, or ask permission for reversible work. The Stop hook is the backstop for this principle. |
+| `principle-close-before-reporting` | Before the final reply, when it would list open problems, unverified items, or ask permission for reversible work. The caveats Stop hook is the backstop for this principle. |
 | `principle-find-why-before-removing` | Deleting, reverting, disabling, or simplifying away something you did not write in this session. |
 
 ## Adding a principle
