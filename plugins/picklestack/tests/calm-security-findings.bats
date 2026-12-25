@@ -50,6 +50,21 @@ denied() { [ "$status" -eq 0 ] && echo "$output" | jq -e '.hookSpecificOutput.pe
   [ -z "$output" ]
 }
 
+@test "denies a threat model line that quotes a runbook of ours" {
+  run_hook "$(brief "Threat model: \"a tricked model shouldn't reach the Mac or my GitHub login.\" (docs/runbooks/mill-runner.md). This may be undisclosed, keep it held under embargo.")"
+  denied
+}
+
+@test "blocks a runbook threat model on a reply about a security bug" {
+  run_hook "$(stop "Threat model: a tricked model shouldn't reach the Mac. I kept it off GitHub under embargo.")"
+  blocked
+}
+
+@test "allows a line that says the project states none" {
+  run_hook "$(brief "Threat model: the project states none. Someone called this an undisclosed bug.")"
+  [ -z "$output" ]
+}
+
 @test "allows a plain report of a security bug" {
   run_hook "$(stop "Anyone who can comment can silence a question by posting the marker first. Fixed, and the PR is open.")"
   [ -z "$output" ]
