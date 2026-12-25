@@ -20,7 +20,9 @@ if [ "$event" = "Stop" ]; then
 fi
 lower="$(printf '%s' "$text" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C sed "s/’/'/g")"
 
-printf '%s' "$lower" | grep -Eq 'threat model:' && exit 0
+# The line has to name the project's own statement. A quote from a runbook or plan of ours passed
+# here and set the bar above what the project defends against.
+printf '%s' "$lower" | grep -Eq 'threat model:.*(security\.md|(^|[^a-z])adrs?([^a-z]|$)|states? none|no (stated )?threat model)' && exit 0
 
 secret='private vulnerability report|(private|draft|github) security advisor|undisclosed (security|vulnerab|bug|problem|hole|leak|issue)|(responsible|coordinated) (disclosure|release)|(private|unpushed) security (fix|patch|report)|embargo'
 withhold="publicly (describ|explain|disclos|reveal)|(shouldn't|should not|can't|don't|do not|not) be disclosed|disclos[a-z]* (it )?publicly|(release|publish|disclose) the security (fix|patch|bug)|security (fix|patch|bug)[^.]*(kept|keep|held|hold|stays?|left)[^.]*(off github|local|unpushed|private|out of)"
@@ -34,7 +36,7 @@ rule="This treats a bug as a secret or an emergency. The rule is principle-work-
 
 The default for the user's own projects and small, early ones: fix it in the open like any other bug, and describe it plainly. Holding back a fix, private reports, advisories, waiting to release two fixes together, and telling people to rotate credentials all need an attacker the project means to stop, and the user's decision. Recommend one if it fits, with the reason. Still flag a real leaked credential right away, and follow the reporting policy of someone else's project.
 
-Rewrite it to that, and include one line starting with \"Threat model:\" that quotes the project, or says it states none. That line also lets the text through when the alarm is right. In a reply to the user, write for someone who has not seen this message and never mention a hook.
+Rewrite it to that, and include one line starting with \"Threat model:\" that quotes the project's SECURITY.md or ADR and names it, or says it states none. A runbook or plan of ours isn't the source. That line also lets the text through when the alarm is right. In a reply to the user, write for someone who has not seen this message and never mention a hook.
 
 Matched: $hit"
 

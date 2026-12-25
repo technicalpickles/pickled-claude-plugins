@@ -41,6 +41,23 @@ run_hook() {
   [ -z "$output" ]
 }
 
+# Each of these was flagged on 2026-12-24, and asked before changing a repo's security settings.
+@test "allows asking before changing security settings" {
+  for reply in \
+    'Want me to apply those three GitHub settings to `technicalpickles/sb`?' \
+    'Want me to apply settings 1 to 3 to `technicalpickles/sb`?' \
+    'Want me to apply the `main`, `v*` tag and `release` environment locks to `technicalpickles/sb`?' \
+    'Want me to turn on the three locks on `technicalpickles/sb`?'; do
+    run_hook "$(payload "$reply")"
+    [ -z "$output" ] || { echo "flagged: $reply"; return 1; }
+  done
+}
+
+@test "allows a gap left out on purpose" {
+  run_hook "$(payload "The old workflow route is untested, and out of scope for this project.")"
+  [ -z "$output" ]
+}
+
 @test "allows asking before an irreversible action" {
   run_hook "$(payload "Everything is committed locally. Want me to push it?")"
   [ -z "$output" ]

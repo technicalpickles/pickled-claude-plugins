@@ -13,8 +13,8 @@ msg="$(printf '%s' "$input" | jq -r '.last_assistant_message // empty' 2>/dev/nu
 
 caveat='open problems?|not (yet )?(verified|tested|checked|investigated|run)|unverified|untested|(did not|didn.t|have not|haven.t|never|could not|couldn.t) (run|verify|test|check|investigate)'
 ask="want me to|(^|[^a-z ] *)should i |shall i |would you like me to|do you want me to|let me know if you.d like me to"
-irreversible='push|merge|deploy|delete|publish|force|drop |release|send |post |comment|e-?mail|ticket|pull request|open (it|(a |an |the )?([a-z.-]+ )?(pr|issue))|(create|file) (a |an |the )?(pr|issue)'
-explained='because|, since |blocked|denied|sandbox|needs your decision|needs your call'
+irreversible='push|merge|deploy|delete|publish|force|drop |release|send |post |comment|e-?mail|ticket|pull request|open (it|(a |an |the )?([a-z.-]+ )?(pr|issue))|(create|file) (a |an |the )?(pr|issue)|ruleset|protections?|(^|[^a-z])locks([^a-z]|$)|security setting|(apply|turn on|change) ([a-z0-9]+ )*settings'
+explained='because|, since |blocked|denied|sandbox|needs your decision|needs your call|out of scope|on purpose|by choice'
 
 # Tables, blockquotes and fenced blocks hold drafts and reference material, not the reply's own caveats.
 prose="$(printf '%s\n' "$msg" | LC_ALL=C awk '/^[[:space:]]*(```|~~~)/ {fence = !fence; next} !fence && !/^[[:space:]]*[|>]/')"
