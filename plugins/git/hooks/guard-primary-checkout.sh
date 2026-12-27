@@ -86,8 +86,8 @@ pull_allowed() { # pull_allowed <dir> <args after pull...>
       --ff | --no-ff) ff="" ;; # git takes the last of these
       -*) ;;
       '>'* | '&>'* | [0-9]'>'*)
-        # An output redirect. One that ends in its operator takes the next word as its file.
-        case "$a" in *'>' | *'&' | *'!') skip=1 ;; esac
+        # An output redirect. A bare operator takes the next word as its file.
+        case "${a#[0-9\&]}" in '>' | '>>' | '>&' | '>>&') skip=1 ;; esac
         ;;
       *) pos="$pos $a" ;;
     esac
