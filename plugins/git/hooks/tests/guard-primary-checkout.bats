@@ -94,26 +94,91 @@ assert_silent() {
   assert_silent
 }
 
-@test "pull --ff-only on a dirty tree is denied" {
+# Put a commit on origin's main that adds <file>, unseen by the primary.
+push_upstream() { # push_upstream <file>
+  git clone -q "$ORIGIN" "$TMP/other"
+  echo upstream >"$TMP/other/$1"
+  git -C "$TMP/other" add -- "$1"
+  git -C "$TMP/other" -c user.name=t -c user.email=t@t commit -q -m "add $1"
+  git -C "$TMP/other" push -q origin main
+}
+
+assert_reason() { # assert_reason <text>...
+  local reason want
+  assert_denied
+  reason=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecisionReason')
+  for want in "$@"; do
+    [[ "$reason" == *"$want"* ]] || { echo "missing '$want' in: $reason"; return 1; }
+  done
+}
+
+@test "pull --ff-only with only untracked files is silent, and the pull keeps them" {
+  push_upstream incoming
+  echo mine >"$PRIMARY/untracked"
+  run_hook "git pull --ff-only origin main"
+  assert_silent
+  git -C "$PRIMARY" pull -q --ff-only origin main
+  [ "$(cat "$PRIMARY/untracked")" = mine ]
+  [ "$(cat "$PRIMARY/incoming")" = upstream ]
+}
+
+# The guard relies on this: git itself refuses a fast-forward over an untracked file.
+@test "pull --ff-only that would overwrite an untracked file is left to git, which refuses" {
+  push_upstream incoming
+  echo mine >"$PRIMARY/incoming"
+  run_hook "git pull --ff-only origin main"
+  assert_silent
+  run git -C "$PRIMARY" pull --ff-only origin main
+  [ "$status" -ne 0 ]
+  [ "$(cat "$PRIMARY/incoming")" = mine ]
+}
+
+@test "pull --ff-only with tracked changes is denied and names the files" {
+  push_upstream "a file"
+  git -C "$PRIMARY" pull -q --ff-only origin main
+  echo edit >>"$PRIMARY/a file"
+  echo new >"$PRIMARY/staged"
+  git -C "$PRIMARY" add staged
   touch "$PRIMARY/untracked"
   run_hook "git pull --ff-only"
-  assert_denied
+  assert_reason "a file" "staged" "uncommitted changes"
+  [[ "$output" != *untracked* ]]
+}
+
+@test "a long list of changed files is cut short with a count" {
+  for n in 1 2 3 4 5 6 7 8; do echo x >"$PRIMARY/f$n"; done
+  git -C "$PRIMARY" add .
+  run_hook "git pull --ff-only"
+  assert_reason "f5" "and 3 more"
+  [[ "$output" != *f6* ]]
 }
 
 @test "pull --ff-only on a non-default branch is denied" {
   git -C "$PRIMARY" checkout -q -b other
   run_hook "git pull --ff-only"
-  assert_denied
+  assert_reason '`other`' '`main`'
+}
+
+@test "pull --ff-only on a detached HEAD is denied" {
+  git -C "$PRIMARY" checkout -q --detach
+  run_hook "git pull --ff-only"
+  assert_reason "detached"
+}
+
+@test "pull --ff-only with no origin/HEAD is denied and says how to set it" {
+  git -C "$PRIMARY" remote set-head origin --delete
+  run_hook "git pull --ff-only"
+  assert_reason "git remote set-head origin --auto"
 }
 
 @test "pull --ff-only of some other branch is denied" {
   run_hook "git pull --ff-only origin feat"
-  assert_denied
+  assert_reason '`origin feat`' "git pull --ff-only origin main"
 }
 
 @test "plain pull on the default branch is denied" {
   run_hook "git pull"
-  assert_denied
+  assert_reason 'without `--ff-only`' "git pull --ff-only origin main"
 }
 
 @test "cd <primary> && git commit from elsewhere is denied" {
