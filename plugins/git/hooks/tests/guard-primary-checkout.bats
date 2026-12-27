@@ -149,7 +149,7 @@ assert_reason() { # assert_reason <text>...
   for n in 1 2 3 4 5 6 7 8; do echo x >"$PRIMARY/f$n"; done
   git -C "$PRIMARY" add .
   run_hook "git pull --ff-only"
-  assert_reason "f5" "and 3 more"
+  assert_reason '`f1`, `f2`' "f5" "and 3 more"
   [[ "$output" != *f6* ]]
 }
 
@@ -169,6 +169,27 @@ assert_reason() { # assert_reason <text>...
   git -C "$PRIMARY" remote set-head origin --delete
   run_hook "git pull --ff-only"
   assert_reason "git remote set-head origin --auto"
+}
+
+@test "a redirect on an allowed pull doesn't count as a branch" {
+  for r in "2>&1" "2>&1 | tail -3" "2>/dev/null" "> /dev/null 2>&1" ">/dev/null" "&>/dev/null"; do
+    run_hook "git pull --ff-only origin main $r"
+    assert_silent
+  done
+}
+
+@test "a redirect doesn't hide another branch" {
+  for c in "origin feat 2>&1" "2>&1 origin feat" "> /dev/null origin feat" "origin main feat 2>/dev/null"; do
+    run_hook "git pull --ff-only $c"
+    assert_denied
+  done
+}
+
+@test "a later flag that cancels --ff-only is denied" {
+  for f in --no-ff --ff; do
+    run_hook "git pull --ff-only $f origin main"
+    assert_reason 'without `--ff-only`'
+  done
 }
 
 @test "pull --ff-only of some other branch is denied" {

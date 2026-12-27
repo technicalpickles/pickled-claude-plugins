@@ -73,15 +73,20 @@ is_primary() { # is_primary <dir>
 
 # `git pull --ff-only` on the default branch with no tracked changes is how deploys
 # update; allow it. Untracked files don't count: git refuses a fast-forward that would
-# overwrite one. On a miss, PULL_WHY says which condition failed.
+# overwrite one. (It does overwrite an ignored file, which `git status` doesn't show.)
+# On a miss, PULL_WHY says which condition failed.
 PULL_WHY=""
 pull_allowed() { # pull_allowed <dir> <args after pull...>
-  local d=$1 ff="" pos="" a branch default changed total
+  local d=$1 ff="" pos="" skip="" a branch default changed total
   shift
   for a in "$@"; do
+    if [ -n "$skip" ]; then skip="" && continue; fi
     case "$a" in
       --ff-only) ff=1 ;;
+      --ff | --no-ff) ff="" ;; # git takes the last of these
       -*) ;;
+      '>' | '>>' | '<' | '&>' | [0-9]'>' | [0-9]'>>') skip=1 ;; # file is the next word
+      '>'* | '<'* | '&>'* | [0-9]'>'*) ;;
       *) pos="$pos $a" ;;
     esac
   done
@@ -113,7 +118,7 @@ pull_allowed() { # pull_allowed <dir> <args after pull...>
   changed=$(git -C "$d" status --porcelain --untracked-files=no 2>/dev/null)
   [ -n "$changed" ] || return 0
   total=$(printf '%s\n' "$changed" | wc -l | tr -d ' ')
-  PULL_WHY="$PULL_WHY it has uncommitted changes to: $(printf '%s\n' "$changed" | head -5 | cut -c4- | paste -sd, - | sed 's/,/, /g')"
+  PULL_WHY="$PULL_WHY it has uncommitted changes to: $(printf '%s\n' "$changed" | head -5 | cut -c4- | awk '{ printf "%s`%s`", (NR > 1 ? ", " : ""), $0 }')"
   [ "$total" -le 5 ] || PULL_WHY="$PULL_WHY, and $((total - 5)) more"
   PULL_WHY="$PULL_WHY."
   return 1
