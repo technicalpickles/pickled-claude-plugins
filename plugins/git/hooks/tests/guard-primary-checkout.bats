@@ -172,14 +172,17 @@ assert_reason() { # assert_reason <text>...
 }
 
 @test "a redirect on an allowed pull doesn't count as a branch" {
-  for r in "2>&1" "2>&1 | tail -3" "2>/dev/null" "> /dev/null 2>&1" ">/dev/null" "&>/dev/null"; do
+  for r in "2>&1" "2>&1 | tail -3" "2>/dev/null" "> /dev/null 2>&1" ">> pull.log 2>&1" ">/dev/null" "&>/dev/null"; do
     run_hook "git pull --ff-only origin main $r"
     assert_silent
   done
 }
 
 @test "a redirect doesn't hide another branch" {
-  for c in "origin feat 2>&1" "2>&1 origin feat" "> /dev/null origin feat" "origin main feat 2>/dev/null"; do
+  # The parser splits at the | in >|, so the words after it land in another segment.
+  for c in "origin feat 2>&1" "2>&1 origin feat" "> /dev/null origin feat" "origin main feat 2>/dev/null" \
+    ">| log origin feat" "origin 2>|log feat" ">>| log origin feat" ">&| log origin feat" \
+    "&>| log origin feat" ">>&| log origin feat" "2>& log origin feat" "origin main <(true)"; do
     run_hook "git pull --ff-only $c"
     assert_denied
   done

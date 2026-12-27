@@ -85,11 +85,16 @@ pull_allowed() { # pull_allowed <dir> <args after pull...>
       --ff-only) ff=1 ;;
       --ff | --no-ff) ff="" ;; # git takes the last of these
       -*) ;;
-      '>' | '>>' | '<' | '&>' | [0-9]'>' | [0-9]'>>') skip=1 ;; # file is the next word
-      '>'* | '<'* | '&>'* | [0-9]'>'*) ;;
+      '>'* | '&>'* | [0-9]'>'*)
+        # An output redirect. One that ends in its operator takes the next word as its file.
+        case "$a" in *'>' | *'&' | *'!') skip=1 ;; esac
+        ;;
       *) pos="$pos $a" ;;
     esac
   done
+  # Still waiting for a file: the parser split at the `|` in `>|`, so there may be a
+  # branch after it that this can't see.
+  [ -z "$skip" ] || pos="$pos >|"
   if ! default=$(git -C "$d" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null); then
     PULL_WHY="A fast-forward pull of the default branch is allowed here, but this clone doesn't record which branch that is. \`git remote set-head origin --auto\` records it."
     return 1
