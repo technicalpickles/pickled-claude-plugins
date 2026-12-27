@@ -45,15 +45,15 @@ abs_dir() { # abs_dir <path> <base>: resolved physical dir, or fail
   (cd "$p" 2>/dev/null && pwd -P)
 }
 
-deny() { # deny <dir> <subcommand label>
+deny() { # deny <dir> <subcommand label> [why a pull missed its allowance]
   local default
   default=$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
   default=${default#origin/}
-  jq -n --arg dir "$1" --arg sub "$2" --arg def "${default:-main}" '{
+  jq -n --arg dir "$1" --arg sub "$2" --arg def "${default:-main}" --arg why "$3" '{
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecision: "deny",
-      permissionDecisionReason: ("`git " + $sub + "` would run in a primary checkout (" + $dir + "), where it moves HEAD or rewrites the working tree under any other session that shares it. Make a worktree first: `wt switch --create <branch>`, or without worktrunk `git worktree add -b <branch> <path> origin/" + $def + "`, then run the command there. See the git-worktrees skill. If working in this checkout is intended, ask the user rather than working around this guard.")
+      permissionDecisionReason: ("`git " + $sub + "` would run in a primary checkout (" + $dir + "), where it moves HEAD or rewrites the working tree under any other session that shares it. " + (if $why == "" then "" else $why + " " end) + "Make a worktree first: `wt switch --create <branch>`, or without worktrunk `git worktree add -b <branch> <path> origin/" + $def + "`, then run the command there. See the git-worktrees skill. If working in this checkout is intended, ask the user rather than working around this guard. A yes does not lift it: the user runs the command themselves, in their own terminal.")
     }
   }'
   exit 0
@@ -71,9 +71,12 @@ is_primary() { # is_primary <dir>
   [ "$gitdir" = "$common" ]
 }
 
-# `git pull --ff-only` on a clean default branch is how deploys update; allow it.
+# `git pull --ff-only` on the default branch with no tracked changes is how deploys
+# update; allow it. Untracked files don't count: git refuses a fast-forward that would
+# overwrite one. On a miss, PULL_WHY says which condition failed.
+PULL_WHY=""
 pull_allowed() { # pull_allowed <dir> <args after pull...>
-  local d=$1 ff="" pos="" a branch default
+  local d=$1 ff="" pos="" a branch default changed total
   shift
   for a in "$@"; do
     case "$a" in
@@ -82,13 +85,38 @@ pull_allowed() { # pull_allowed <dir> <args after pull...>
       *) pos="$pos $a" ;;
     esac
   done
-  [ -n "$ff" ] || return 1
-  branch=$(git -C "$d" symbolic-ref --short HEAD 2>/dev/null) || return 1
-  default=$(git -C "$d" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || return 1
+  if ! default=$(git -C "$d" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null); then
+    PULL_WHY="A fast-forward pull of the default branch is allowed here, but this clone doesn't record which branch that is. \`git remote set-head origin --auto\` records it."
+    return 1
+  fi
   default=${default#origin/}
-  [ -n "$branch" ] && [ "$branch" = "$default" ] || return 1
-  case "$pos" in "" | " origin" | " origin $default") ;; *) return 1 ;; esac
-  [ -z "$(git -C "$d" status --porcelain 2>/dev/null)" ]
+  PULL_WHY="\`git pull --ff-only origin $default\` is allowed here when \`$default\` is checked out with no uncommitted changes to tracked files, but"
+  if [ -z "$ff" ]; then
+    PULL_WHY="$PULL_WHY this is a pull without \`--ff-only\`."
+    return 1
+  fi
+  if ! branch=$(git -C "$d" symbolic-ref --short HEAD 2>/dev/null); then
+    PULL_WHY="$PULL_WHY HEAD is detached."
+    return 1
+  fi
+  if [ "$branch" != "$default" ]; then
+    PULL_WHY="$PULL_WHY this checkout is on \`$branch\`."
+    return 1
+  fi
+  case "$pos" in
+    "" | " origin" | " origin $default") ;;
+    *)
+      PULL_WHY="$PULL_WHY this pulls \`${pos# }\`."
+      return 1
+      ;;
+  esac
+  changed=$(git -C "$d" status --porcelain --untracked-files=no 2>/dev/null)
+  [ -n "$changed" ] || return 0
+  total=$(printf '%s\n' "$changed" | wc -l | tr -d ' ')
+  PULL_WHY="$PULL_WHY it has uncommitted changes to: $(printf '%s\n' "$changed" | head -5 | cut -c4- | paste -sd, - | sed 's/,/, /g')"
+  [ "$total" -le 5 ] || PULL_WHY="$PULL_WHY, and $((total - 5)) more"
+  PULL_WHY="$PULL_WHY."
+  return 1
 }
 
 # `git restore` writes the working tree unless it is told to touch only the index.
@@ -172,8 +200,9 @@ judge_segment() {
   esac
 
   is_primary "$dir" || return 0
+  PULL_WHY=""
   if [ "$sub" = pull ] && pull_allowed "$dir" "${rest[@]}"; then return 0; fi
-  deny "$dir" "$label"
+  deny "$dir" "$label" "$PULL_WHY"
 }
 
 # Single pass over the command: build words, end a segment at an unquoted separator.
