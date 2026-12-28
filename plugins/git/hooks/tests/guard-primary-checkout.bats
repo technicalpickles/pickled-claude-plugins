@@ -206,6 +206,49 @@ assert_reason() { # assert_reason <text>...
   assert_reason 'without `--ff-only`' "git pull --ff-only origin main"
 }
 
+@test "merge --ff-only of the default branch on a clean checkout is silent, and fast-forwards" {
+  for c in "merge -q --ff-only origin/main" "merge --ff-only" "merge origin/main --ff-only 2>&1 | tail -3"; do
+    run_hook "git $c"
+    assert_silent
+  done
+  git -C "$WT" -c user.name=t -c user.email=t@t commit -q --allow-empty -m next
+  git -C "$WT" push -q origin feat:main
+  git -C "$PRIMARY" fetch -q
+  run_hook "git merge --ff-only origin/main"
+  assert_silent
+  git -C "$PRIMARY" merge -q --ff-only origin/main
+  [ "$(git -C "$PRIMARY" rev-parse HEAD)" = "$(git -C "$WT" rev-parse HEAD)" ]
+}
+
+@test "merge --ff-only of the default branch is denied when the pull would be, and says why" {
+  git -C "$PRIMARY" switch -q -c other
+  run_hook "git merge --ff-only origin/main"
+  assert_reason 'this checkout is on `other`' "git pull --ff-only origin main"
+}
+
+@test "merge --ff-only with tracked changes is denied and names the files" {
+  echo a > "$PRIMARY/f"
+  git -C "$PRIMARY" add f
+  run_hook "git merge --ff-only origin/main"
+  assert_reason 'uncommitted changes to: `f`'
+}
+
+@test "any other merge is denied with no pull explanation" {
+  for c in "merge feat" "merge --ff-only feat" "merge origin/main" "merge --ff-only --no-ff origin/main" "merge --ff-only origin main" "merge --ff-only origin/main feat"; do
+    run_hook "git $c"
+    assert_denied
+    reason=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecisionReason')
+    [[ "$reason" != *"git pull"* ]]
+  done
+}
+
+@test "--squash is denied, since it stages changes without moving the branch" {
+  for c in "merge --ff-only --squash origin/main" "pull --ff-only --squash origin main"; do
+    run_hook "git $c"
+    assert_reason 'stages the changes'
+  done
+}
+
 @test "cd <primary> && git commit from elsewhere is denied" {
   run_hook "cd \"$PRIMARY\" && git commit -m x" "$TMP"
   assert_denied

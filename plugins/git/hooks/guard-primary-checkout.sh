@@ -71,19 +71,24 @@ is_primary() { # is_primary <dir>
   [ "$gitdir" = "$common" ]
 }
 
-# `git pull --ff-only` on the default branch with no tracked changes is how deploys
-# update; allow it. Untracked files don't count: git refuses a fast-forward that would
-# overwrite one. (It does overwrite an ignored file, which `git status` doesn't show.)
-# On a miss, PULL_WHY says which condition failed.
+# A fast-forward of the default branch with no tracked changes is how deploys and
+# post-merge catch-ups update, as `git pull --ff-only` or `git merge --ff-only
+# origin/<default>`; allow both. Untracked files don't count: git refuses a fast-forward
+# that would overwrite one. (It does overwrite an ignored file, which `git status`
+# doesn't show.) `--squash` stages the changes instead of moving the branch, so it is out.
+# On a miss, PULL_WHY says which condition failed. A merge that isn't trying to
+# catch up gets no explanation.
 PULL_WHY=""
-pull_allowed() { # pull_allowed <dir> <args after pull...>
-  local d=$1 ff="" pos="" skip="" a branch default changed total
-  shift
+catchup_allowed() { # catchup_allowed <dir> <pull|merge> <args after it...>
+  local d=$1 verb=$2 ff="" squash="" pos="" skip="" a branch default changed total
+  shift 2
   for a in "$@"; do
     if [ -n "$skip" ]; then skip="" && continue; fi
     case "$a" in
       --ff-only) ff=1 ;;
       --ff | --no-ff) ff="" ;; # git takes the last of these
+      --squash) squash=1 ;;
+      --no-squash) squash="" ;;
       -*) ;;
       '>'* | '&>'* | [0-9]'>'*)
         # An output redirect. A bare operator takes the next word as its file.
@@ -95,14 +100,22 @@ pull_allowed() { # pull_allowed <dir> <args after pull...>
   # Still waiting for a file: the parser split at the `|` in `>|`, so there may be a
   # branch after it that this can't see.
   [ -z "$skip" ] || pos="$pos >|"
+  [ "$verb" = pull ] || [ -n "$ff" ] || return 1
   if ! default=$(git -C "$d" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null); then
     PULL_WHY="A fast-forward pull of the default branch is allowed here, but this clone doesn't record which branch that is. \`git remote set-head origin --auto\` records it."
     return 1
   fi
   default=${default#origin/}
+  if [ "$verb" = merge ]; then
+    case "$pos" in "" | " origin/$default") ;; *) return 1 ;; esac
+  fi
   PULL_WHY="\`git pull --ff-only origin $default\` is allowed here when \`$default\` is checked out with no uncommitted changes to tracked files, but"
   if [ -z "$ff" ]; then
     PULL_WHY="$PULL_WHY this is a pull without \`--ff-only\`."
+    return 1
+  fi
+  if [ -n "$squash" ]; then
+    PULL_WHY="$PULL_WHY \`--squash\` stages the changes instead of moving the branch."
     return 1
   fi
   if ! branch=$(git -C "$d" symbolic-ref --short HEAD 2>/dev/null); then
@@ -113,8 +126,8 @@ pull_allowed() { # pull_allowed <dir> <args after pull...>
     PULL_WHY="$PULL_WHY this checkout is on \`$branch\`."
     return 1
   fi
-  case "$pos" in
-    "" | " origin" | " origin $default") ;;
+  case "$verb:$pos" in
+    merge:* | pull: | "pull: origin" | "pull: origin $default") ;;
     *)
       PULL_WHY="$PULL_WHY this pulls \`${pos# }\`."
       return 1
@@ -211,7 +224,9 @@ judge_segment() {
 
   is_primary "$dir" || return 0
   PULL_WHY=""
-  if [ "$sub" = pull ] && pull_allowed "$dir" "${rest[@]}"; then return 0; fi
+  case "$sub" in
+    pull | merge) ! catchup_allowed "$dir" "$sub" "${rest[@]}" || return 0 ;;
+  esac
   deny "$dir" "$label" "$PULL_WHY"
 }
 
