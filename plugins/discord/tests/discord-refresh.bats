@@ -54,7 +54,7 @@ old_download() {
 
 @test "gives focus back when Discord has to launch and takes focus late" {
   printf '#!/bin/sh\nexit 1\n' > "$STUBS/pgrep"
-  # Discord comes to the front only on the 100th sleep, about 5 seconds in.
+  # Discord comes to the front only on the 100th sleep, about 10 seconds in.
   cat > "$STUBS/open" << 'EOF'
 #!/bin/sh
 [ "$1" != -b ] || echo "$2" > "$OUT/front"
@@ -67,6 +67,33 @@ EOF
   run "$REFRESH" 111 222
   [ -e "$OUT/took-focus" ]
   [ "$(cat "$OUT/front")" = com.example.Editor ]
+}
+
+@test "gives focus back to the app the user moved to while waiting" {
+  printf '#!/bin/sh\nexit 1\n' > "$STUBS/pgrep"
+  cat > "$STUBS/open" << 'EOF'
+#!/bin/sh
+[ "$1" != -b ] || echo "$2" > "$OUT/front"
+EOF
+  cat > "$STUBS/sleep" << 'EOF'
+#!/bin/sh
+echo >> "$OUT/sleeps"
+case "$(wc -l < "$OUT/sleeps" | tr -d ' ')" in
+  20) echo com.example.Browser > "$OUT/front" ;;
+  40) echo com.hnc.Discord > "$OUT/front" ;;
+esac
+EOF
+  run "$REFRESH" 111 222
+  [ "$(cat "$OUT/front")" = com.example.Browser ]
+}
+
+@test "stops waiting soon after the download when Discord never takes focus" {
+  printf '#!/bin/sh\nexit 1\n' > "$STUBS/pgrep"
+  sed -i.bak '/com.hnc.Discord/d' "$STUBS/open"
+  printf '#!/bin/sh\necho "$1" >> "$OUT/sleeps"\n' > "$STUBS/sleep"
+  DOWNLOADS="/channels/222/messages?limit=10" run "$REFRESH" 111 222
+  [ "$status" -eq 0 ]
+  [ "$(awk '{ total += $1 } END { print (total <= 5) }' "$OUT/sleeps")" = 1 ]
 }
 
 @test "leaves Discord in front when the user was already in it" {

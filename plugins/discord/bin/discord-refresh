@@ -14,6 +14,8 @@ CACHE="$HOME/Library/Application Support/discord/Cache/Cache_Data"
 DISCORD_APP=com.hnc.Discord
 WAIT_SECONDS=12
 LAUNCH_WAIT_SECONDS=45
+TICK=0.1
+TICKS_PER_SECOND=10
 
 usage() {
   cat << 'EOF'
@@ -70,18 +72,32 @@ frontmost_app() {
 }
 
 # `open -g` isn't enough: Discord raises its own window when it handles the
-# link. Watch for that for <seconds> and put the user's app back once.
-# Only once, so a user who switches to Discord themself gets to stay there.
-return_focus_to() {
-  local app="$1" tries=$(($2 * 20))
-  case "$app" in '' | "$DISCORD_APP") return 0 ;; esac
-  while [ "$tries" -gt 0 ]; do
-    if [ "$(frontmost_app)" = "$DISCORD_APP" ]; then
-      open -b "$app" || true
-      return 0
-    fi
-    sleep 0.05
-    tries=$((tries - 1))
+# link, up to a few seconds later if it has to launch. Call this on every tick to
+# put back whichever app the user was in last. It acts once, so a user who then
+# switches to Discord themself gets to stay there.
+last_app=""
+focus_returned=""
+keep_focus() {
+  local app
+  [ -z "$focus_returned" ] || return 0
+  app="$(frontmost_app || true)"
+  if [ "$app" != "$DISCORD_APP" ]; then
+    last_app="${app:-$last_app}"
+  elif [ -n "$last_app" ]; then
+    open -b "$last_app" || true
+    focus_returned=yes
+  else
+    focus_returned=yes # the user was already in Discord
+  fi
+}
+
+# Wait up to <seconds>, looking after focus every tick.
+wait_watching_focus() {
+  local ticks=$(($1 * TICKS_PER_SECOND))
+  while [ "$ticks" -gt 0 ]; do
+    sleep "$TICK"
+    keep_focus
+    ticks=$((ticks - 1))
   done
 }
 
@@ -104,26 +120,21 @@ command -v discrawl > /dev/null || die 1 "discrawl isn't installed (see the disc
 before="$(newest_message)"
 
 wait_for=$WAIT_SECONDS
-watch_focus=2
-if ! pgrep -x Discord > /dev/null; then
-  wait_for=$LAUNCH_WAIT_SECONDS
-  watch_focus=20
-fi
+pgrep -x Discord > /dev/null || wait_for=$LAUNCH_WAIT_SECONDS
 
 started="$(date +%s)"
-front_app="$(frontmost_app || true)"
+keep_focus
 open -g "discord://-/channels/$server/$channel"
-return_focus_to "$front_app" "$watch_focus"
 
 downloaded=0
 while [ "$wait_for" -gt 0 ]; do
-  sleep 1
+  wait_watching_focus 1
   wait_for=$((wait_for - 1))
   downloaded="$(last_download)"
   [ "$downloaded" -lt "$started" ] || break
 done
 # Discord often loads a second, older page right after the first.
-[ "$downloaded" -lt "$started" ] || sleep 2
+[ "$downloaded" -lt "$started" ] || wait_watching_focus 2
 
 discrawl wiretap > /dev/null || die 1 "discrawl wiretap failed"
 
