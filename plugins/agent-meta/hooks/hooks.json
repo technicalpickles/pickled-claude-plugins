@@ -1,5 +1,5 @@
 {
-  "description": "Register the /session-id command; tell the session a handoff came from when unpark resumes it; title a session that resumes a handoff",
+  "description": "Register the /session-id command; tell the session a handoff came from when unpark resumes it; title a session that resumes a handoff; shape the compaction summary and point back at the session's handoff afterwards",
   "modules": [
     "./register.ts"
   ],
@@ -10,6 +10,27 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/unpark-title.sh"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/compact-instructions.sh"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff.sh"
           }
         ]
       }

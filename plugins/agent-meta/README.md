@@ -50,6 +50,20 @@ Reasons start with `done:`, `superseded by`, `closed out by` or `stale:`. A tool
 
 Mode is picked at park time from your phrasing ("park to continue" vs "wrap this up"), inferred from the work's state, or asked if ambiguous.
 
+## Compaction hooks
+
+Two hooks control what a session keeps when Claude Code compacts it.
+
+- `hooks/compact-instructions.sh` runs on `PreCompact`, for manual and automatic compaction. It asks the summary to quote your directives, corrections and constraints verbatim, to keep unfinished next steps with their paths, PR numbers and SHAs, and to leave finished steps off that list.
+- `hooks/compact-handoff.sh` runs on `SessionStart` after a compaction. It prints the session ID, the branch, the worktree and the path of this session's handoff, leaving out any it can't determine. It prints the path only, never the handoff's content, and says nothing for a subagent's compaction.
+
+A handoff belongs to the session when it is still `Parked:` or `Checkpoint:` and has a `**Session:**` or `**Resumed:**` line with the session's ID. The hook looks in these places and takes the newest filename:
+
+- The vault's parking folder. The vault comes from the last `Park vault:` line that `second-brain` added to a park or unpark prompt in the transcript, and the folder from `Location:` under `## Parking` in the vault's `CLAUDE.md`.
+- `.parkinglot/` at the root of the current worktree and of the main checkout, or in the current directory outside a git repo.
+
+`tests/compact-hooks.bats` covers the hooks. `tests/e2e/park-compaction.sh` runs a real `unpark` and `/compact`; it spends model tokens and needs the `second-brain` plugin installed.
+
 ## Scripts
 
 Analysis tools for post-hoc session review:
