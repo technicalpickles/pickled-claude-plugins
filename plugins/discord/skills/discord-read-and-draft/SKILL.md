@@ -5,7 +5,7 @@ description: Use when a task involves Discord in any way - finding, reading or s
 
 # Discord: read and draft
 
-Read Discord from the `discrawl` archive on this Mac. To post, draft the message and hand it over with `discord-draft`. The user pastes and sends it themself.
+Read Discord from the `discrawl` archive on this Mac. To post, put the draft in your reply. The user copies and sends it themself.
 
 ## Find the IDs
 
@@ -41,22 +41,23 @@ The archive only holds what Discord Desktop cached on this Mac, meaning channels
 
 ## Post
 
-1. Write the draft in the user's voice (use their writing-voice skill if there is one) and show it in your reply.
-2. Find the server and channel IDs.
-3. Hand it over:
+1. Write the draft in the user's voice (use their writing-voice skill if there is one).
+2. Put the whole draft in your reply, in a fenced `text` block, and name the server and channel it's for. The user may be on another device, so the reply is the handover.
+3. Say it isn't sent.
 
-   ```bash
-   discord-draft <server-id> <channel-id> <<'EOF'
-   the message
-   EOF
-   ```
+Only when the user asks for it on the clipboard, or asks you to open the channel, find the server and channel IDs and run:
 
-   It copies the draft to the clipboard and opens the channel in Chrome.
-4. Tell the user it's copied and not sent, and to paste it and press Enter.
+```bash
+discord-draft <server-id> <channel-id> <<'EOF'
+the message
+EOF
+```
+
+It copies the draft to this Mac's clipboard and opens the channel in Chrome. Still show the draft in your reply.
 
 ## Never send for the user
 
-Discord forbids automating a personal account. People have been locked out after one message sent through another client, and some accounts were suspended. This holds when the user says "just send it", is away, or has Discord already open. Run `discord-draft`, say it's waiting for them, and say why you didn't send it. If it's urgent, suggest they send it from their phone and put the text in your reply.
+Discord forbids automating a personal account. People have been locked out after one message sent through another client, and some accounts were suspended. This holds when the user says "just send it", is away, or has Discord already open. Put the draft in your reply, say it's waiting for them, and say why you didn't send it. If it's urgent, suggest they send it from their phone.
 
 | Tempting | Why not |
 |---|---|
