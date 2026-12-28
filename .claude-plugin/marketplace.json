@@ -159,7 +159,7 @@
     {
       "name": "discord",
       "source": "./plugins/discord",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Read Discord from a local archive and draft messages for the user to send, without automating their account"
     },
     {
