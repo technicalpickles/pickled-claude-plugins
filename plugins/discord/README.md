@@ -1,6 +1,6 @@
 # discord Plugin
 
-Lets agents read Discord and draft messages for you, without automating your account. Discord bans self-bots, so agents never send: you paste and press Enter.
+Lets agents read Discord and draft messages for you, without automating your account. Discord bans self-bots, so agents never send: you copy the draft and send it yourself.
 
 ## Skills
 
@@ -10,9 +10,10 @@ Use when a task involves reading, searching or posting on Discord.
 
 **Covers:**
 - Reading from a local [discrawl](https://github.com/openclaw/discrawl) archive, and what that archive is missing
+- Refreshing a channel with `discord-refresh`, and telling you when the result is out of date
 - Looking up server and channel IDs in your vault, so no names or IDs live in this repo
 - Reading one live channel in your own Chrome, only when you ask
-- Drafting a message and handing it over with `discord-draft`
+- Drafting a message and showing it in the chat for you to copy
 - Why an agent shouldn't send, and the shortcuts to avoid
 
 ### discord-setup
@@ -32,7 +33,17 @@ Use the first time on a Mac, or when you join a new server.
 discord-draft <server-id> <channel-id> < draft.txt
 ```
 
-Copies the draft to the clipboard and opens the channel in Chrome. Claude Code puts `bin/` on the PATH while the plugin is enabled. Tests: `bats plugins/discord/tests`.
+Optional, for when you ask: copies the draft to the clipboard and opens the channel in Chrome. Claude Code puts `bin/` on the PATH while the plugin is enabled. Tests: `bats plugins/discord/tests`.
+
+### discord-refresh
+
+```bash
+discord-refresh <server-id> <channel-id>
+```
+
+Opens the channel in Discord Desktop, imports it with discrawl, and says whether the archive is current. Opening a channel marks it read. Discord also takes focus for a moment, and the script gives it back.
+
+Discord caches a channel's history only the first time you open it after the app starts, and never caches messages that arrive live. When the script says `NOT CURRENT` (exit 3), quit and reopen Discord, then run it again.
 
 ## Requirements
 
