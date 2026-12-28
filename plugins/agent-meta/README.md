@@ -54,8 +54,30 @@ Mode is picked at park time from your phrasing ("park to continue" vs "wrap this
 
 Two hooks control what a session keeps when Claude Code compacts it.
 
-- `hooks/compact-instructions.sh` runs on `PreCompact`, for manual and automatic compaction. It asks the summary to quote your directives, corrections and constraints verbatim, to keep unfinished next steps with their paths, PR numbers and SHAs, and to leave finished steps off that list.
+- `hooks/compact-instructions.sh` runs on `PreCompact`, for manual and automatic compaction. It asks the summary to begin with a "Carried notes" section (format below). It says nothing for a subagent's compaction.
 - `hooks/compact-handoff.sh` runs on `SessionStart` after a compaction. It prints the session ID, the branch, the worktree and the path of this session's handoff, leaving out any it can't determine. It prints the path only, never the handoff's content, and says nothing for a subagent's compaction.
+
+The section looks like this, where `N` is the number of this compaction:
+
+```markdown
+## Carried notes (compaction N)
+### Standing instructions
+- [cN] "the user's exact words"
+### Open
+- next step, with its paths, PR numbers and commit SHAs
+### Done
+- finished step, with the evidence that finished it
+### References
+- exact path, URL, command or ID that may be needed again, and what it is for
+```
+
+The format is meant to survive repeated compactions:
+
+- The hook counts the compactions already in the transcript, so `N` is right even when earlier summaries have no such section.
+- Standing instructions are only what you typed, quoted word for word. Earlier ones are copied unchanged with their original `[cN]` tag, and a replaced or withdrawn one stays, marked.
+- A step moves from Open to Done only with evidence. Done keeps the ten most recent.
+
+These are instructions to the model writing the summary, so it can still get a line wrong.
 
 A handoff belongs to the session when it is still `Parked:` or `Checkpoint:` and has a `**Session:**` or `**Resumed:**` line with the session's ID. The hook looks in these places and takes the newest filename:
 

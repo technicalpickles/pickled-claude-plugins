@@ -201,13 +201,52 @@ Handoff: $ROOT/plain/.parkinglot/202612010900 thing.md (read it for detail this 
   [ -z "$output" ]
 }
 
-@test "PreCompact prints summary instructions and exits 0" {
-  for trigger in manual auto; do
-    run "$HOOKS/compact-instructions.sh" <<< "{\"trigger\":\"$trigger\"}"
+# precompact [transcript] [agent_id]
+precompact() {
+  jq -n --arg t "${1-$TRANSCRIPT}" --arg agent "${2:-}" \
+    '{trigger: "auto", hook_event_name: "PreCompact", transcript_path: $t}
+     + (if $agent == "" then {} else {agent_id: $agent} end)' |
+    "$HOOKS/compact-instructions.sh"
+}
+
+boundary() {
+  jq -cn '{type: "system", subtype: "compact_boundary"}' >> "$TRANSCRIPT"
+}
+
+@test "PreCompact asks for the Carried notes section" {
+  run precompact
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"## Carried notes (compaction 1)
+### Standing instructions
+- [c1] \"the user's exact words\"
+### Open"* ]]
+  [[ "$output" == *"### Done"* ]]
+  [[ "$output" == *"### References"* ]]
+  [[ "$output" != *"{N}"* ]]
+}
+
+@test "the compaction number is the earlier boundaries plus one" {
+  boundary
+  entry user false false 'a mention of "subtype":"compact_boundary" in a message'
+  boundary
+  run precompact
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"## Carried notes (compaction 3)"* ]]
+  [[ "$output" == *"add new ones as [c3]"* ]]
+}
+
+@test "a missing or unnamed transcript counts as compaction 1" {
+  for transcript in "$ROOT/nope.jsonl" ""; do
+    run precompact "$transcript"
     [ "$status" -eq 0 ]
-    [[ "$output" == *verbatim* ]]
-    [[ "$output" == *"next steps"* ]]
+    [[ "$output" == *"## Carried notes (compaction 1)"* ]]
   done
+}
+
+@test "PreCompact is silent for a subagent's compaction" {
+  run precompact "$TRANSCRIPT" agent-123
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 @test "hooks.json wires PreCompact for all triggers and SessionStart for compact" {
@@ -231,4 +270,8 @@ SessionStart compact ${CLAUDE_PLUGIN_ROOT}/hooks/compact-handoff.sh' ]
   run hook32
   [ "$status" -eq 0 ]
   [ "$(handoff_line)" = "$PARKS/202612010900 thing.md" ]
+  boundary
+  run /bin/bash "$HOOKS/compact-instructions.sh" <<< "{\"transcript_path\":\"$TRANSCRIPT\"}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"(compaction 2)"* ]]
 }

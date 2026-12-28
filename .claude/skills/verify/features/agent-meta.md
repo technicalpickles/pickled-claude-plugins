@@ -9,7 +9,7 @@ Park writes a handoff file so a session can continue elsewhere. Unpark resumes f
 - `title-none`: an ordinary prompt gets no title from the hook.
 - `park-routing`: park writes `YYYYMMDDHHMM topic.md` to the vault's Parking location, else `.parkinglot/`.
 - `unpark-find`: unpark lists and resumes handoffs from the vault and from `.parkinglot/`.
-- `compact`: `PreCompact` steers the summary, and `SessionStart:compact` prints the session ID, branch, worktree and handoff path.
+- `compact`: `PreCompact` asks the summary for a numbered "Carried notes" section, and `SessionStart:compact` prints the session ID, branch, worktree and handoff path.
 
 ## How to get to it (user POV)
 

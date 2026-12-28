@@ -61,12 +61,13 @@ summary > "$ROOT/summary.txt"
 block > "$ROOT/block.txt"
 
 check "unpark marked the handoff resumed by this session" grep -q "^\*\*Resumed:\*\*.*session $SID" "$HANDOFF"
-check "PreCompact instructions reached the transcript" grep -qF "unfinished next steps verbatim" "$TRANSCRIPT"
+check "PreCompact instructions reached the transcript" grep -qF "Begin the summary with a section in exactly this format" "$TRANSCRIPT"
 check "the block names this session" grep -qF "Session: $SID" "$ROOT/block.txt"
 check "the block names the branch" grep -qF "Branch: e2e-branch" "$ROOT/block.txt"
 check "the block names the worktree" grep -qF "Worktree: $WORK" "$ROOT/block.txt"
 check "the block points at the vault handoff" grep -qF "Handoff: $HANDOFF" "$ROOT/block.txt"
 check "the block does not paste the handoff" sh -c '! grep -q "how many otters" "$0"' "$ROOT/block.txt"
+check "the summary has the notes section, numbered 1" grep -qF "## Carried notes (compaction 1)" "$ROOT/summary.txt"
 check "the summary quotes the standing rule" grep -qF "every pond report must end with the word KINGFISHER" "$ROOT/summary.txt"
 
 echo
