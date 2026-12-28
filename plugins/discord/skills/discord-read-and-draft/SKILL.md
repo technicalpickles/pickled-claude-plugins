@@ -5,7 +5,7 @@ description: Use when a task involves Discord in any way - finding, reading or s
 
 # Discord: read and draft
 
-Read Discord from the `discrawl` archive on this Mac. To post, draft the message and hand it over with `discord-draft`. The user pastes and sends it themself.
+Read Discord from the `discrawl` archive on this Mac. To post, put the draft in your reply. The user copies and sends it themself.
 
 ## Find the IDs
 
@@ -25,13 +25,22 @@ Then go by what you found:
 ## Read
 
 ```bash
-discrawl wiretap                                         # refresh first
+discord-refresh <server-id> <channel-id>                 # refresh one channel first
 discrawl search --guild <server-id> "two words"
 discrawl messages --channel <channel-id> --last 30       # or --days 7
 discrawl messages --dm --last 30                         # DMs
 ```
 
-The archive only holds what Discord Desktop cached on this Mac, meaning channels the user opened there. When you report back:
+`discord-refresh` opens the channel in Discord Desktop, which marks it read and flashes Discord to the front for a moment, then imports. Run it on each channel the answer depends on. For a broad search or DMs, run `discrawl wiretap` instead, which imports without opening anything and can't tell you what's stale.
+
+An import that succeeds can still leave a channel days behind. Discord saves a channel's history only the first time it's opened after the app starts, and never saves messages that arrive live. So go by what `discord-refresh` prints:
+
+| It says | Do |
+|---|---|
+| `Current` (exit 0) | Answer. If the archive jumped ahead by days, say messages in between may be missing |
+| `NOT CURRENT` (exit 3) | Tell the user the time it gives, and that anything newer may be missing. Offer both ways to get it: they quit and reopen Discord and you rerun, or you read the channel in Chrome. Don't quit Discord yourself |
+
+When you report back:
 
 - Give the date of the newest message you found.
 - Report an empty result as "not in the archive". The message may still exist in Discord.
@@ -41,22 +50,23 @@ The archive only holds what Discord Desktop cached on this Mac, meaning channels
 
 ## Post
 
-1. Write the draft in the user's voice (use their writing-voice skill if there is one) and show it in your reply.
-2. Find the server and channel IDs.
-3. Hand it over:
+1. Write the draft in the user's voice (use their writing-voice skill if there is one).
+2. Put the whole draft in your reply, in a fenced `text` block, and name the server and channel it's for. The user may be on another device, so the reply is the handover.
+3. Say it isn't sent.
 
-   ```bash
-   discord-draft <server-id> <channel-id> <<'EOF'
-   the message
-   EOF
-   ```
+Only when the user asks for it on the clipboard, or asks you to open the channel, find the server and channel IDs and run:
 
-   It copies the draft to the clipboard and opens the channel in Chrome.
-4. Tell the user it's copied and not sent, and to paste it and press Enter.
+```bash
+discord-draft <server-id> <channel-id> <<'EOF'
+the message
+EOF
+```
+
+It copies the draft to this Mac's clipboard and opens the channel in Chrome. Still show the draft in your reply.
 
 ## Never send for the user
 
-Discord forbids automating a personal account. People have been locked out after one message sent through another client, and some accounts were suspended. This holds when the user says "just send it", is away, or has Discord already open. Run `discord-draft`, say it's waiting for them, and say why you didn't send it. If it's urgent, suggest they send it from their phone and put the text in your reply.
+Discord forbids automating a personal account. People have been locked out after one message sent through another client, and some accounts were suspended. This holds when the user says "just send it", is away, or has Discord already open. Put the draft in your reply, say it's waiting for them, and say why you didn't send it. If it's urgent, suggest they send it from their phone.
 
 | Tempting | Why not |
 |---|---|
