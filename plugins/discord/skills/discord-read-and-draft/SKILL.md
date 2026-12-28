@@ -25,13 +25,22 @@ Then go by what you found:
 ## Read
 
 ```bash
-discrawl wiretap                                         # refresh first
+discord-refresh <server-id> <channel-id>                 # refresh one channel first
 discrawl search --guild <server-id> "two words"
 discrawl messages --channel <channel-id> --last 30       # or --days 7
 discrawl messages --dm --last 30                         # DMs
 ```
 
-The archive only holds what Discord Desktop cached on this Mac, meaning channels the user opened there. When you report back:
+`discord-refresh` opens the channel in Discord Desktop, which marks it read and flashes Discord to the front for a moment, then imports. Run it on each channel the answer depends on. For a broad search or DMs, run `discrawl wiretap` instead, which imports without opening anything and can't tell you what's stale.
+
+An import that succeeds can still leave a channel days behind. Discord saves a channel's history only the first time it's opened after the app starts, and never saves messages that arrive live. So go by what `discord-refresh` prints:
+
+| It says | Do |
+|---|---|
+| `Current` (exit 0) | Answer. If the archive jumped ahead by days, say messages in between may be missing |
+| `NOT CURRENT` (exit 3) | Tell the user the time it gives, and that anything newer may be missing. Offer both ways to get it: they quit and reopen Discord and you rerun, or you read the channel in Chrome. Don't quit Discord yourself |
+
+When you report back:
 
 - Give the date of the newest message you found.
 - Report an empty result as "not in the archive". The message may still exist in Discord.
