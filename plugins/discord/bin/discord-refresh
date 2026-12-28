@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+#
+# discord-refresh -- open a channel in Discord Desktop, import the cache with
+# discrawl, and say whether the archive is current for that channel.
+#
+# discrawl reads Discord's disk cache. That holds history Discord downloaded,
+# never messages that arrived live, and Discord downloads a channel's history
+# only the first time it's opened after the app starts. So a successful import
+# can still leave the channel days behind.
+
+set -euo pipefail
+
+CACHE="$HOME/Library/Application Support/discord/Cache/Cache_Data"
+DISCORD_APP=com.hnc.Discord
+WAIT_SECONDS=12
+LAUNCH_WAIT_SECONDS=45
+
+usage() {
+  cat << 'EOF'
+usage: discord-refresh <server-id> <channel-id>
+
+Open the channel in Discord Desktop, import new messages with discrawl, and
+report how current the archive is for that channel. A thread's ID works as the
+channel ID. Opening a channel marks it read.
+
+Exit status:
+  0  Discord downloaded the channel just now
+  1  something failed
+  2  bad arguments
+  3  Discord did not download it again, so newer messages may be missing
+EOF
+}
+
+die() {
+  echo "discord-refresh: $2" >&2
+  exit "$1"
+}
+
+# Epoch seconds of the last time Discord downloaded this channel's newest
+# messages, or 0. Requests with before=, after= or around= load some other part
+# of the history, so they don't count. The URL sits at the start of each file.
+last_download() {
+  perl -e '
+    my ($dir, $channel) = @ARGV;
+    my $newest = 0;
+    opendir(my $dh, $dir) or die "cannot read $dir: $!\n";
+    while (my $name = readdir $dh) {
+      my $path = "$dir/$name";
+      next unless -f $path;
+      my $mtime = (stat _)[9];
+      next if $mtime <= $newest;
+      open(my $fh, "<:raw", $path) or next;
+      read($fh, my $head, 512);
+      $newest = $mtime if $head =~ m{/channels/$channel/messages\?limit=\d+(?![\d&])};
+    }
+    print $newest;
+  ' "$CACHE" "$channel"
+}
+
+newest_message() {
+  discrawl sql "select coalesce(max(created_at), 'none') from messages where channel_id = '$channel'" | tail -n 1
+}
+
+format_time() {
+  perl -MPOSIX -e 'print strftime("%Y-%m-%d %H:%M %Z", localtime shift)' "$1"
+}
+
+frontmost_app() {
+  lsappinfo info -only bundleid "$(lsappinfo front)" | sed -n 's/.*="\(.*\)"$/\1/p'
+}
+
+# `open -g` isn't enough: Discord raises its own window when it handles the
+# link. Watch for that for <seconds> and put the user's app back once.
+# Only once, so a user who switches to Discord themself gets to stay there.
+return_focus_to() {
+  local app="$1" tries=$(($2 * 20))
+  case "$app" in '' | "$DISCORD_APP") return 0 ;; esac
+  while [ "$tries" -gt 0 ]; do
+    if [ "$(frontmost_app)" = "$DISCORD_APP" ]; then
+      open -b "$app" || true
+      return 0
+    fi
+    sleep 0.05
+    tries=$((tries - 1))
+  done
+}
+
+case "${1:-}" in
+  -h | --help) usage; exit 0 ;;
+esac
+
+[ $# -eq 2 ] || { usage >&2; exit 2; }
+for id in "$1" "$2"; do
+  case "$id" in
+    '' | *[!0-9]*) die 2 "'$id' is not a Discord ID (digits only)" ;;
+  esac
+done
+server="$1"
+channel="$2"
+
+command -v discrawl > /dev/null || die 1 "discrawl isn't installed (see the discord-setup skill)"
+[ -d "$CACHE" ] || die 1 "no Discord Desktop cache at $CACHE"
+
+before="$(newest_message)"
+
+wait_for=$WAIT_SECONDS
+watch_focus=2
+if ! pgrep -x Discord > /dev/null; then
+  wait_for=$LAUNCH_WAIT_SECONDS
+  watch_focus=20
+fi
+
+started="$(date +%s)"
+front_app="$(frontmost_app || true)"
+open -g "discord://-/channels/$server/$channel"
+return_focus_to "$front_app" "$watch_focus"
+
+downloaded=0
+while [ "$wait_for" -gt 0 ]; do
+  sleep 1
+  wait_for=$((wait_for - 1))
+  downloaded="$(last_download)"
+  [ "$downloaded" -lt "$started" ] || break
+done
+# Discord often loads a second, older page right after the first.
+[ "$downloaded" -lt "$started" ] || sleep 2
+
+discrawl wiretap > /dev/null || die 1 "discrawl wiretap failed"
+
+echo "Newest archived message: $(newest_message) (before this refresh: $before)"
+
+if [ "$downloaded" -ge "$started" ]; then
+  echo "Current: Discord downloaded this channel just now."
+  echo "It loads about 30 messages at a time, so a longer gap since the last download stays missing."
+  exit 0
+fi
+
+if [ "$downloaded" -eq 0 ]; then
+  echo "NOT CURRENT: Discord's cache has no download of this channel's newest messages."
+else
+  echo "NOT CURRENT: Discord last downloaded this channel at $(format_time "$downloaded"). Anything posted since may be missing."
+fi
+echo "Discord only downloads a channel the first time it's opened after the app starts."
+echo "To get newer messages, the user can quit and reopen Discord, then rerun this. Or read the channel in Chrome."
+exit 3
