@@ -259,7 +259,7 @@ allowed_forms() {
     echo "merge --ff-only $f origin/main"
     echo "pull --ff-only $f origin main"
   done
-  for f in -p --prune --tags --no-tags; do
+  for f in -p --prune --tags --no-tags --no-rebase --rebase=false --no-autostash --no-recurse-submodules; do
     echo "pull --ff-only $f origin main"
   done
   echo "merge --ff-only"
@@ -299,6 +299,28 @@ allowed_forms() {
       assert_reason "\`$f\` is not one of the flags" || { echo "for: $c"; return 1; }
     done
   done
+}
+
+@test "with no branch named, main must track origin/main" {
+  git -C "$PRIMARY" push -q origin main:side
+  git -C "$PRIMARY" branch -q --set-upstream-to=origin/side main
+  for c in "merge --ff-only" "pull --ff-only" "pull --ff-only origin"; do
+    run_hook "git $c"
+    assert_reason 'does not track `origin/main`' || { echo "for: $c"; return 1; }
+  done
+  for c in "merge --ff-only origin/main" "pull --ff-only origin main"; do
+    run_hook "git $c"
+    assert_silent
+  done
+}
+
+@test "with no origin/HEAD, an unrelated merge gets no pull explanation" {
+  git -C "$PRIMARY" remote set-head origin --delete
+  run_hook "git merge --ff-only feat"
+  assert_denied
+  [[ "$output" != *"pull of the default branch"* ]]
+  run_hook "git merge --ff-only origin/main"
+  assert_reason 'set-head origin --auto'
 }
 
 @test "cd <primary> && git commit from elsewhere is denied" {

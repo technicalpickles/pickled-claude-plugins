@@ -82,7 +82,7 @@ is_primary() { # is_primary <dir>
 # catch up gets no explanation.
 PULL_WHY=""
 catchup_allowed() { # catchup_allowed <dir> <pull|merge> <args after it...>
-  local d=$1 verb=$2 ff="" odd="" pos="" skip="" a branch default changed total
+  local d=$1 verb=$2 ff="" odd="" pos="" skip="" a branch default upstream changed total
   shift 2
   for a in "$@"; do
     if [ -n "$skip" ]; then skip="" && continue; fi
@@ -92,6 +92,7 @@ catchup_allowed() { # catchup_allowed <dir> <pull|merge> <args after it...>
       -q | --quiet | -v | --verbose | --progress | --no-progress) ;;
       --stat | --no-stat | -n | --no-edit) ;;
       -p | --prune | --tags | --no-tags) ;;
+      --no-rebase | --rebase=false | --no-autostash | --no-recurse-submodules) ;;
       -*) odd=${odd:-$a} ;;
       '>'* | '&>'* | [0-9]'>'*)
         # An output redirect. A bare operator takes the next word as its file.
@@ -105,6 +106,9 @@ catchup_allowed() { # catchup_allowed <dir> <pull|merge> <args after it...>
   [ -z "$skip" ] || pos="$pos >|"
   [ "$verb" = pull ] || [ -n "$ff" ] || return 1
   if ! default=$(git -C "$d" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null); then
+    if [ "$verb" = merge ]; then
+      case "$pos" in "" | " origin/"*) ;; *) return 1 ;; esac
+    fi
     PULL_WHY="A fast-forward pull of the default branch is allowed here, but this clone doesn't record which branch that is. \`git remote set-head origin --auto\` records it."
     return 1
   fi
@@ -134,6 +138,16 @@ catchup_allowed() { # catchup_allowed <dir> <pull|merge> <args after it...>
     *)
       PULL_WHY="$PULL_WHY this pulls \`${pos# }\`."
       return 1
+      ;;
+  esac
+  # With no branch named, git follows the upstream, which `git push -u` can retarget.
+  case "$verb:$pos" in
+    merge: | pull: | "pull: origin")
+      upstream=$(git -C "$d" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null)
+      if [ "$upstream" != "origin/$default" ]; then
+        PULL_WHY="$PULL_WHY \`$branch\` does not track \`origin/$default\`, so name it in the command."
+        return 1
+      fi
       ;;
   esac
   changed=$(git -C "$d" status --porcelain --untracked-files=no 2>/dev/null)
