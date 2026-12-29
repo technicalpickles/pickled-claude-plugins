@@ -75,21 +75,24 @@ is_primary() { # is_primary <dir>
 # post-merge catch-ups update, as `git pull --ff-only` or `git merge --ff-only
 # origin/<default>`; allow both. Untracked files don't count: git refuses a fast-forward
 # that would overwrite one. (It does overwrite an ignored file, which `git status`
-# doesn't show.) `--squash` stages the changes instead of moving the branch, so it is out.
+# doesn't show.) Only listed flags pass. Others can make a merge commit or only stage
+# the changes (`--strategy=ours`, `--squash`), and git takes abbreviations of them, so a
+# list of bad flags would miss some.
 # On a miss, PULL_WHY says which condition failed. A merge that isn't trying to
 # catch up gets no explanation.
 PULL_WHY=""
 catchup_allowed() { # catchup_allowed <dir> <pull|merge> <args after it...>
-  local d=$1 verb=$2 ff="" squash="" pos="" skip="" a branch default changed total
+  local d=$1 verb=$2 ff="" odd="" pos="" skip="" a branch default changed total
   shift 2
   for a in "$@"; do
     if [ -n "$skip" ]; then skip="" && continue; fi
     case "$a" in
       --ff-only) ff=1 ;;
       --ff | --no-ff) ff="" ;; # git takes the last of these
-      --squash) squash=1 ;;
-      --no-squash) squash="" ;;
-      -*) ;;
+      -q | --quiet | -v | --verbose | --progress | --no-progress) ;;
+      --stat | --no-stat | -n | --no-edit) ;;
+      -p | --prune | --tags | --no-tags) ;;
+      -*) odd=${odd:-$a} ;;
       '>'* | '&>'* | [0-9]'>'*)
         # An output redirect. A bare operator takes the next word as its file.
         case "${a#[0-9\&]}" in '>' | '>>' | '>&' | '>>&') skip=1 ;; esac
@@ -114,8 +117,8 @@ catchup_allowed() { # catchup_allowed <dir> <pull|merge> <args after it...>
     PULL_WHY="$PULL_WHY this is a pull without \`--ff-only\`."
     return 1
   fi
-  if [ -n "$squash" ]; then
-    PULL_WHY="$PULL_WHY \`--squash\` stages the changes instead of moving the branch."
+  if [ -n "$odd" ]; then
+    PULL_WHY="$PULL_WHY \`$odd\` is not one of the flags the guard allows there. Drop it."
     return 1
   fi
   if ! branch=$(git -C "$d" symbolic-ref --short HEAD 2>/dev/null); then

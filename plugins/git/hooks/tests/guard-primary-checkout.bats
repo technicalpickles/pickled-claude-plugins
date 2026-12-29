@@ -242,10 +242,62 @@ assert_reason() { # assert_reason <text>...
   done
 }
 
-@test "--squash is denied, since it stages changes without moving the branch" {
-  for c in "merge --ff-only --squash origin/main" "pull --ff-only --squash origin main"; do
+# Puts the primary one commit behind origin/main, with a file in that commit.
+fall_behind() {
+  BASE=$(git -C "$PRIMARY" rev-parse HEAD)
+  echo x > "$WT/new"
+  git -C "$WT" add new
+  git -C "$WT" -c user.name=t -c user.email=t@t commit -q -m next
+  git -C "$WT" push -q origin feat:main
+  git -C "$PRIMARY" fetch -q
+}
+
+# Every form the guard lets through, so each can be run for real.
+allowed_forms() {
+  local f
+  for f in "" -q --quiet -v --verbose --progress --no-progress --stat --no-stat -n --no-edit; do
+    echo "merge --ff-only $f origin/main"
+    echo "pull --ff-only $f origin main"
+  done
+  for f in -p --prune --tags --no-tags; do
+    echo "pull --ff-only $f origin main"
+  done
+  echo "merge --ff-only"
+  echo "pull --ff-only"
+  echo "pull --ff-only origin"
+}
+
+@test "every allowed form leaves a clean tree and fast-forwards to origin/main" {
+  fall_behind
+  while IFS= read -r c; do
+    git -C "$PRIMARY" reset -q --hard "$BASE"
     run_hook "git $c"
-    assert_reason 'stages the changes'
+    assert_silent || { echo "denied: $c: $output"; return 1; }
+    git -C "$PRIMARY" $c >/dev/null 2>&1 || { echo "git failed: $c"; return 1; }
+    [ -z "$(git -C "$PRIMARY" status --porcelain)" ] || { echo "dirty after: $c"; return 1; }
+    [ "$(git -C "$PRIMARY" rev-parse HEAD)" = "$(git -C "$PRIMARY" rev-parse origin/main)" ] || { echo "not at origin/main: $c"; return 1; }
+  done < <(allowed_forms)
+}
+
+@test "no allowed form moves a diverged branch" {
+  fall_behind
+  git -C "$PRIMARY" -c user.name=t -c user.email=t@t commit -q --allow-empty -m local
+  local head
+  head=$(git -C "$PRIMARY" rev-parse HEAD)
+  while IFS= read -r c; do
+    run git -C "$PRIMARY" $c
+    [ "$status" -ne 0 ] || { echo "succeeded: $c"; return 1; }
+    [ "$(git -C "$PRIMARY" rev-parse HEAD)" = "$head" ] || { echo "HEAD moved: $c"; return 1; }
+    [ -z "$(git -C "$PRIMARY" status --porcelain)" ] || { echo "dirty after: $c"; return 1; }
+  done < <(allowed_forms)
+}
+
+@test "an unlisted flag is denied by name, however git would read it" {
+  for f in --squash --squ --squas --no-f --strategy=ours -sours -qsours -Xtheirs --rebase --autostash --recurse-submodules; do
+    for c in "merge --ff-only $f origin/main" "pull --ff-only $f origin main"; do
+      run_hook "git $c"
+      assert_reason "\`$f\` is not one of the flags" || { echo "for: $c"; return 1; }
+    done
   done
 }
 
