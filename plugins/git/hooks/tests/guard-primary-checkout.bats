@@ -206,6 +206,123 @@ assert_reason() { # assert_reason <text>...
   assert_reason 'without `--ff-only`' "git pull --ff-only origin main"
 }
 
+@test "merge --ff-only of the default branch on a clean checkout is silent, and fast-forwards" {
+  for c in "merge -q --ff-only origin/main" "merge --ff-only" "merge origin/main --ff-only 2>&1 | tail -3"; do
+    run_hook "git $c"
+    assert_silent
+  done
+  git -C "$WT" -c user.name=t -c user.email=t@t commit -q --allow-empty -m next
+  git -C "$WT" push -q origin feat:main
+  git -C "$PRIMARY" fetch -q
+  run_hook "git merge --ff-only origin/main"
+  assert_silent
+  git -C "$PRIMARY" merge -q --ff-only origin/main
+  [ "$(git -C "$PRIMARY" rev-parse HEAD)" = "$(git -C "$WT" rev-parse HEAD)" ]
+}
+
+@test "merge --ff-only of the default branch is denied when the pull would be, and says why" {
+  git -C "$PRIMARY" switch -q -c other
+  run_hook "git merge --ff-only origin/main"
+  assert_reason 'this checkout is on `other`' "git pull --ff-only origin main"
+}
+
+@test "merge --ff-only with tracked changes is denied and names the files" {
+  echo a > "$PRIMARY/f"
+  git -C "$PRIMARY" add f
+  run_hook "git merge --ff-only origin/main"
+  assert_reason 'uncommitted changes to: `f`'
+}
+
+@test "any other merge is denied with no pull explanation" {
+  for c in "merge feat" "merge --ff-only feat" "merge origin/main" "merge --ff-only --no-ff origin/main" "merge --ff-only origin main" "merge --ff-only origin/main feat"; do
+    run_hook "git $c"
+    assert_denied
+    reason=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecisionReason')
+    [[ "$reason" != *"git pull"* ]]
+  done
+}
+
+# Puts the primary one commit behind origin/main, with a file in that commit.
+fall_behind() {
+  BASE=$(git -C "$PRIMARY" rev-parse HEAD)
+  echo x > "$WT/new"
+  git -C "$WT" add new
+  git -C "$WT" -c user.name=t -c user.email=t@t commit -q -m next
+  git -C "$WT" push -q origin feat:main
+  git -C "$PRIMARY" fetch -q
+}
+
+# Every form the guard lets through, so each can be run for real.
+allowed_forms() {
+  local f
+  for f in "" -q --quiet -v --verbose --progress --no-progress --stat --no-stat -n --no-edit; do
+    echo "merge --ff-only $f origin/main"
+    echo "pull --ff-only $f origin main"
+  done
+  for f in -p --prune --tags --no-tags --no-rebase --rebase=false --no-autostash --no-recurse-submodules; do
+    echo "pull --ff-only $f origin main"
+  done
+  echo "merge --ff-only"
+  echo "pull --ff-only"
+  echo "pull --ff-only origin"
+}
+
+@test "every allowed form leaves a clean tree and fast-forwards to origin/main" {
+  fall_behind
+  while IFS= read -r c; do
+    git -C "$PRIMARY" reset -q --hard "$BASE"
+    run_hook "git $c"
+    assert_silent || { echo "denied: $c: $output"; return 1; }
+    git -C "$PRIMARY" $c >/dev/null 2>&1 || { echo "git failed: $c"; return 1; }
+    [ -z "$(git -C "$PRIMARY" status --porcelain)" ] || { echo "dirty after: $c"; return 1; }
+    [ "$(git -C "$PRIMARY" rev-parse HEAD)" = "$(git -C "$PRIMARY" rev-parse origin/main)" ] || { echo "not at origin/main: $c"; return 1; }
+  done < <(allowed_forms)
+}
+
+@test "no allowed form moves a diverged branch" {
+  fall_behind
+  git -C "$PRIMARY" -c user.name=t -c user.email=t@t commit -q --allow-empty -m local
+  local head
+  head=$(git -C "$PRIMARY" rev-parse HEAD)
+  while IFS= read -r c; do
+    run git -C "$PRIMARY" $c
+    [ "$status" -ne 0 ] || { echo "succeeded: $c"; return 1; }
+    [ "$(git -C "$PRIMARY" rev-parse HEAD)" = "$head" ] || { echo "HEAD moved: $c"; return 1; }
+    [ -z "$(git -C "$PRIMARY" status --porcelain)" ] || { echo "dirty after: $c"; return 1; }
+  done < <(allowed_forms)
+}
+
+@test "an unlisted flag is denied by name, however git would read it" {
+  for f in --squash --squ --squas --no-f --strategy=ours -sours -qsours -Xtheirs --rebase --autostash --recurse-submodules; do
+    for c in "merge --ff-only $f origin/main" "pull --ff-only $f origin main"; do
+      run_hook "git $c"
+      assert_reason "\`$f\` is not one of the flags" || { echo "for: $c"; return 1; }
+    done
+  done
+}
+
+@test "with no branch named, main must track origin/main" {
+  git -C "$PRIMARY" push -q origin main:side
+  git -C "$PRIMARY" branch -q --set-upstream-to=origin/side main
+  for c in "merge --ff-only" "pull --ff-only" "pull --ff-only origin"; do
+    run_hook "git $c"
+    assert_reason 'does not track `origin/main`' || { echo "for: $c"; return 1; }
+  done
+  for c in "merge --ff-only origin/main" "pull --ff-only origin main"; do
+    run_hook "git $c"
+    assert_silent
+  done
+}
+
+@test "with no origin/HEAD, an unrelated merge gets no pull explanation" {
+  git -C "$PRIMARY" remote set-head origin --delete
+  run_hook "git merge --ff-only feat"
+  assert_denied
+  [[ "$output" != *"pull of the default branch"* ]]
+  run_hook "git merge --ff-only origin/main"
+  assert_reason 'set-head origin --auto'
+}
+
 @test "cd <primary> && git commit from elsewhere is denied" {
   run_hook "cd \"$PRIMARY\" && git commit -m x" "$TMP"
   assert_denied
