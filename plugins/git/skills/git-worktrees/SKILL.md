@@ -27,7 +27,7 @@ Once a worktree's PR merges, remove it in the same session without asking, and r
 By tool:
 
 - `git worktree remove <path>`, then `git branch -d <branch>` if the branch isn't needed.
-- wt: `wt remove <branch> -y`. It keeps an unmerged branch on its own.
+- wt: `wt remove <branch> -y`. It keeps an unmerged branch on its own. It takes a branch name or a path, so a bare directory name fails with "No branch named". A detached worktree has no branch: use `wt remove <path> -y`.
 - A worktree this session entered with `EnterWorktree`: `ExitWorktree` with the remove action.
 
 ## Sandbox
