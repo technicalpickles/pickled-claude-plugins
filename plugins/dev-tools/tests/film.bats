@@ -7,6 +7,11 @@ setup() {
   OUT="$BATS_TEST_TMPDIR/film.png"
 }
 
+# Bats shows this only when a test fails.
+teardown() {
+  echo "exit $status: $output"
+}
+
 @test "films a play-through with real clicks" {
   run node "$FILM" "$PAGE" --click '#start' --click-when '#next' --for 5000 --out "$OUT"
   [ "$status" -eq 0 ]
