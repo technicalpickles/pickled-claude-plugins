@@ -240,6 +240,19 @@ async function main() {
   ws.close()
 }
 
+// Chrome's helper processes can write to the profile for a moment after Chrome exits, so a delete
+// can fail with ENOTEMPTY. Keep trying, and never let cleanup hide what the film found.
+async function removeProfile() {
+  for (let tries = 1; ; tries++) {
+    try {
+      return rmSync(profile, { recursive: true, force: true })
+    } catch (e) {
+      if (tries === 30) return console.log(`note: could not delete ${profile}: ${e.code}`)
+      await sleep(100)
+    }
+  }
+}
+
 let failed = false
 try {
   await main()
@@ -249,7 +262,7 @@ try {
 } finally {
   chrome.kill()
   await Promise.race([exited, sleep(3000)])
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  await removeProfile()
 }
 for (const p of problems) console.log(`PROBLEM ${p}`)
 process.exit(failed || problems.length ? 1 : 0)
