@@ -1,0 +1,20 @@
+name: Plugin Validation Tests
+
+# The validation itself runs in hk.yml, through `hk check --all`.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-validation:
+    name: Test the plugin validation script
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Test the script
+        run: ./tests/scenarios/test-validate-plugins.sh
