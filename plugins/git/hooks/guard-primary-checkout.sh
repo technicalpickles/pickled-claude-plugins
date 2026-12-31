@@ -17,6 +17,15 @@ case "$command" in *git*) ;; *) exit 0 ;; esac
 cwd=$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)
 cwd=${cwd:-${CLAUDE_PROJECT_DIR:-$PWD}}
 
+# `git -c pickled.primaryCheckout=ask <command>` asks the user instead of denying. git
+# ignores the unknown key. It never grants anything itself: the user still has to approve.
+ASK_MARK=pickled.primaryCheckout=ask
+# These modes don't put a prompt in front of the user, so a marked command stays denied.
+CAN_ASK=1
+case "$(printf '%s' "$payload" | jq -r '.permission_mode // empty' 2>/dev/null)" in
+  bypassPermissions | dontAsk) CAN_ASK="" ;;
+esac
+
 # Drop heredoc bodies and terminators: their text is data, and an apostrophe or quote
 # inside one would throw the quote tracking off. A false match (`echo "<<EOF"`) drops
 # the lines after it, which fails open.
@@ -45,18 +54,27 @@ abs_dir() { # abs_dir <path> <base>: resolved physical dir, or fail
   (cd "$p" 2>/dev/null && pwd -P)
 }
 
-deny() { # deny <dir> <subcommand label> [why a pull missed its allowance]
-  local default
-  default=$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
-  default=${default#origin/}
-  jq -n --arg dir "$1" --arg sub "$2" --arg def "${default:-main}" --arg why "$3" '{
+emit() { # emit <deny|ask> <reason>
+  jq -n --arg decision "$1" --arg reason "$2" '{
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: ("`git " + $sub + "` would run in a primary checkout (" + $dir + "), where it moves HEAD or rewrites the working tree under any other session that shares it. " + (if $why == "" then "" else $why + " " end) + "Make a worktree first: `wt switch --create <branch>`, or without worktrunk `git worktree add -b <branch> <path> origin/" + $def + "`, then run the command there. See the git-worktrees skill. If working in this checkout is intended, ask the user rather than working around this guard. A yes does not lift it: the user runs the command themselves, in their own terminal.")
+      permissionDecision: $decision,
+      permissionDecisionReason: $reason
     }
   }'
   exit 0
+}
+
+deny() { # deny <dir> <subcommand label> [why a pull missed its allowance]
+  local default how
+  default=$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
+  default=${default#origin/}
+  if [ -n "$CAN_ASK" ]; then
+    how="If the user asked for this in this checkout, rerun the command with \`git -c $ASK_MARK\` in place of \`git\`, on its own, and they get a prompt to approve it. Don't add that for work they didn't ask to happen here."
+  else
+    how="If working in this checkout is intended, ask the user rather than working around this guard. A yes does not lift it in this permission mode: the user runs the command themselves, in their own terminal."
+  fi
+  emit deny "\`git $2\` would run in a primary checkout ($1), where it moves HEAD or rewrites the working tree under any other session that shares it. ${3:+$3 }Make a worktree first: \`wt switch --create <branch>\`, or without worktrunk \`git worktree add -b <branch> <path> origin/${default:-main}\`, then run the command there. See the git-worktrees skill. $how"
 }
 
 is_primary() { # is_primary <dir>
@@ -81,6 +99,69 @@ is_primary() { # is_primary <dir>
 # On a miss, PULL_WHY says which condition failed. A merge that isn't trying to
 # catch up gets no explanation.
 PULL_WHY=""
+
+# A tracked file whose bytes on disk are already on origin/<default>. It compares raw
+# bytes because `git diff` skips assume-unchanged files, applies clean filters and calls
+# a path that changed type "deleted". The index must match HEAD, so a restore puts back
+# the version a fast-forward starts from.
+file_is_on_origin() { # file_is_on_origin <dir> <path> <default>
+  local d=$1 p=$2 ref="refs/remotes/origin/$3" file top full parent
+  file=$d/$p
+  [ -f "$file" ] && [ ! -L "$file" ] || return 1
+  full=$(git -C "$d" ls-files --full-name --error-unmatch -- ":(literal)$p" 2>/dev/null) || return 1
+  top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) || return 1
+  top=$(cd "$top" 2>/dev/null && pwd -P) || return 1
+  # The same place on disk, not a file reached through a symlinked directory.
+  parent=$(cd "${file%/*}" 2>/dev/null && pwd -P) || return 1
+  [ "$parent/${file##*/}" = "$top/$full" ] || return 1
+  [ "$(git -C "$d" rev-parse --verify -q ":0:$full")" = "$(git -C "$d" rev-parse --verify -q "HEAD:$full" || echo none)" ] || return 1
+  [ "$(git -C "$d" hash-object --no-filters -- "$file" 2>/dev/null)" = "$(git -C "$d" rev-parse --verify -q "$ref:$full" || echo none)" ]
+}
+
+# `git restore <file>...` of edits that are already on origin/<default>, such as a live
+# config edit that has since been merged. The checkout must be on the default branch and
+# able to fast-forward, so the pull that follows brings the same content back.
+restore_allowed() { # restore_allowed <dir> <args after restore...>
+  local d=$1 a default ended="" paths=()
+  shift
+  for a in "$@"; do
+    case "$a" in
+      '2>&1' | '>/dev/null' | '2>/dev/null' | '&>/dev/null') continue ;;
+      --) [ -n "$ended" ] || { ended=1 && continue; } ;;
+      -q | --quiet | -W | --worktree) [ -n "$ended" ] || continue ;;
+    esac
+    # An unlisted flag, or a word the shell or git may not read as this literal path.
+    case "$a" in -* | /* | *[!A-Za-z0-9._/@+,\ -]*) return 1 ;; esac
+    paths+=("$a")
+  done
+  [ "${#paths[@]}" -gt 0 ] || return 1
+  default=$(git -C "$d" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || return 1
+  default=${default#origin/}
+  [ "$(git -C "$d" symbolic-ref --short HEAD 2>/dev/null)" = "$default" ] || return 1
+  git -C "$d" merge-base --is-ancestor HEAD "refs/remotes/origin/$default" 2>/dev/null || return 1
+  for a in "${paths[@]}"; do
+    file_is_on_origin "$d" "$a" "$default" || return 1
+  done
+}
+
+# When a pull is blocked only by edits that are already on origin/<default>, print the
+# restore that clears them. Prints nothing unless that restore is allowed and the pull
+# can go through after it.
+restore_hint() { # restore_hint <dir> <default> <number of changed files>
+  local top f files=() cmd
+  [ "$3" -le 5 ] || return 0
+  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 0
+  while IFS= read -r -d '' f; do files+=("$f"); done < <(git -C "$top" diff --name-only --no-relative -z 2>/dev/null)
+  [ "${#files[@]}" -eq "$3" ] || return 0
+  restore_allowed "$top" -- "${files[@]}" || return 0
+  # git refuses to fast-forward over an untracked file.
+  while IFS= read -r -d '' f; do
+    [ ! -e "$top/$f" ] && [ ! -L "$top/$f" ] || return 0
+  done < <(git -C "$top" diff --name-only --no-relative --no-renames --diff-filter=A -z HEAD "refs/remotes/origin/$2" 2>/dev/null)
+  cmd=$(printf ' %q' "$top" restore "${files[@]}")
+  printf ' They already match `origin/%s`, so `git -C%s` is allowed here and loses nothing. Run it as its own command, then pull.' "$2" "$cmd"
+}
+
 catchup_allowed() { # catchup_allowed <dir> <pull|merge> <args after it...>
   local d=$1 verb=$2 ff="" odd="" pos="" skip="" a branch default upstream changed total
   shift 2
@@ -156,6 +237,7 @@ catchup_allowed() { # catchup_allowed <dir> <pull|merge> <args after it...>
   PULL_WHY="$PULL_WHY it has uncommitted changes to: $(printf '%s\n' "$changed" | head -5 | cut -c4- | awk '{ printf "%s`%s`", (NR > 1 ? ", " : ""), $0 }')"
   [ "$total" -le 5 ] || PULL_WHY="$PULL_WHY, and $((total - 5)) more"
   PULL_WHY="$PULL_WHY."
+  PULL_WHY="$PULL_WHY$(restore_hint "$d" "$default" "$total")"
   return 1
 }
 
@@ -180,13 +262,14 @@ restore_writes_tree() { # restore_writes_tree <args after restore...>
 
 CUR=$cwd # directory the shell would be in, as `cd` segments change it
 WORDS=() # words of the segment being read
+ASK=""   # why the user should be asked, once a marked command is seen
 
 judge_segment() {
-  local n=${#WORDS[@]} i=0 w
+  local n=${#WORDS[@]} i=0 w marked="" plain=1
   [ "$n" -gt 0 ] || return 0
   # leading VAR=value assignments
   while [ "$i" -lt "$n" ]; do
-    case "${WORDS[$i]}" in [A-Za-z_]*=*) i=$((i + 1)) ;; *) break ;; esac
+    case "${WORDS[$i]}" in [A-Za-z_]*=*) plain="" i=$((i + 1)) ;; *) break ;; esac
   done
   [ "$i" -lt "$n" ] || return 0
   w=${WORDS[$i]}
@@ -211,8 +294,12 @@ judge_segment() {
         i=$((i + 1))
         dir=$(abs_dir "${WORDS[$i]}" "$dir") || return 0
         ;;
-      -c | --git-dir | --work-tree | --namespace | --exec-path) i=$((i + 1)) ;;
-      -*) ;;
+      -c | --git-dir | --work-tree | --namespace | --exec-path)
+        i=$((i + 1))
+        if [ "$arg" = -c ] && [ "${WORDS[$i]}" = "$ASK_MARK" ]; then marked=1; else plain=""; fi
+        ;;
+      --no-pager) ;;
+      -*) plain="" ;; # may point git at another tree
       *)
         sub=$arg
         break
@@ -243,7 +330,13 @@ judge_segment() {
   PULL_WHY=""
   case "$sub" in
     pull | merge) ! catchup_allowed "$dir" "$sub" "${rest[@]}" || return 0 ;;
+    restore) [ -z "$plain" ] || ! restore_allowed "$dir" "${rest[@]}" || return 0 ;;
   esac
+  if [ -n "$marked" ] && [ -n "$CAN_ASK" ]; then
+    # Keep reading: an unmarked command later in the line still denies the whole thing.
+    ASK="${ASK:+$ASK }\`git $label\` would run in the primary checkout $dir, which other sessions may share.${PULL_WHY:+ $PULL_WHY}"
+    return 0
+  fi
   deny "$dir" "$label" "$PULL_WHY"
 }
 
@@ -323,4 +416,5 @@ parse() {
 }
 
 parse "$command"
+[ -z "$ASK" ] || emit ask "$ASK Approve only if you asked for this here."
 exit 0

@@ -525,3 +525,262 @@ git reset --hard\""
   run env PATH="$nojq" /bin/bash -c "printf '%s' '$payload' | /bin/bash '$HOOK'"
   assert_silent
 }
+
+# --- marked retry
+
+MARK="git -c pickled.primaryCheckout=ask"
+
+run_hook_mode() { # run_hook_mode <permission mode> <command>
+  run bash -c "jq -n --arg m \"\$1\" --arg c \"\$2\" --arg d \"\$3\" '{permission_mode:\$m,cwd:\$d,tool_input:{command:\$c}}' | /bin/bash '$HOOK'" _ "$1" "$2" "$PRIMARY"
+}
+
+assert_asked() {
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecision')" = ask ]
+}
+
+@test "the deny message gives the marked form, and that form asks" {
+  run_hook "git stash push -m x"
+  assert_reason "$MARK"
+  run_hook "$MARK stash push -m x"
+  assert_asked
+  [[ "$output" == *'`git stash push`'* ]]
+  [[ "$output" == *"$PRIMARY"* ]]
+}
+
+@test "every denied subcommand asks when marked" {
+  for c in "commit -m x" "pull origin main" "merge feat" "rebase main" "reset --hard" "checkout feat" \
+    "switch feat" "cherry-pick abc" "revert abc" "am x.patch" "stash" "restore a.txt"; do
+    run_hook "$MARK $c"
+    assert_asked || { echo "for: $c: $output"; return 1; }
+  done
+  run_hook "$MARK -C \"$PRIMARY\" stash" "$WT"
+  assert_asked
+}
+
+@test "an unmarked command in the same line is still denied, in either order" {
+  for c in "$MARK stash && git reset --hard" "git reset --hard; $MARK stash"; do
+    run_hook "$c"
+    assert_denied
+  done
+}
+
+@test "a marked command that is allowed anyway is silent" {
+  run_hook "$MARK pull --ff-only origin main"
+  assert_silent
+  run_hook "$MARK commit -m x" "$WT"
+  assert_silent
+}
+
+@test "only the exact marker, before the subcommand, asks" {
+  for c in "git -c pickled.primaryCheckout=allow stash" "git -c pickled.primaryCheckout stash" \
+    "git commit -m x -c pickled.primaryCheckout=ask" "git commit -m 'git -c pickled.primaryCheckout=ask stash'"; do
+    run_hook "$c"
+    assert_denied || { echo "for: $c"; return 1; }
+  done
+}
+
+@test "modes that don't prompt keep denying a marked command and don't offer it" {
+  for m in bypassPermissions dontAsk; do
+    run_hook_mode "$m" "$MARK stash"
+    assert_reason "in their own terminal"
+    [[ "$output" != *primaryCheckout* ]]
+  done
+  for m in default auto acceptEdits; do
+    run_hook_mode "$m" "$MARK stash"
+    assert_asked
+  done
+}
+
+@test "git ignores the marker" {
+  echo x >"$PRIMARY/f" && git -C "$PRIMARY" add f
+  cd "$PRIMARY"
+  $MARK -c user.name=t -c user.email=t@t stash push -q
+  [ "$(git stash list | wc -l | tr -d ' ')" = 1 ]
+}
+
+# --- restoring edits that are already on origin/<default>
+
+# The primary is behind origin/main, with "a file" and dir/b edited to what origin/main has.
+merged_edits() {
+  mkdir -p "$PRIMARY/dir"
+  echo old >"$PRIMARY/a file"
+  echo old >"$PRIMARY/dir/b"
+  git -C "$PRIMARY" add .
+  git -C "$PRIMARY" -c user.name=t -c user.email=t@t commit -q -m files
+  git -C "$PRIMARY" push -q origin main
+  git clone -q "$ORIGIN" "$TMP/other"
+  echo new >"$TMP/other/a file"
+  echo new >"$TMP/other/dir/b"
+  git -C "$TMP/other" -c user.name=t -c user.email=t@t commit -q -am edit
+  git -C "$TMP/other" push -q origin main
+  git -C "$PRIMARY" fetch -q
+  echo new >"$PRIMARY/a file"
+  echo new >"$PRIMARY/dir/b"
+}
+
+@test "restoring edits that match origin/main is silent, and the pull brings them back" {
+  merged_edits
+  for c in "'a file' dir/b" "-- dir/b" "-q --worktree dir/b 2>&1 | tail -1" "./dir/b 2>/dev/null"; do
+    run_hook "git restore $c"
+    assert_silent || { echo "for: $c: $output"; return 1; }
+  done
+  run_hook "git -C dir restore b"
+  assert_silent
+  git -C "$PRIMARY" restore .
+  run_hook "git pull --ff-only origin main"
+  assert_silent
+  git -C "$PRIMARY" pull -q --ff-only origin main
+  [ "$(cat "$PRIMARY/a file")" = new ]
+}
+
+@test "a pull blocked only by edits that match origin/main says to restore them" {
+  merged_edits
+  run_hook "git pull --ff-only origin main"
+  assert_reason "already match"
+  # The command in the message is allowed as written, from a subdirectory too.
+  run_hook "git pull --ff-only origin main" "$PRIMARY/dir"
+  hint=$(printf '%s' "$output" | jq -r '.hookSpecificOutput.permissionDecisionReason' | sed -n 's/.*so `\(git -C [^`]*\)` is allowed.*/\1/p')
+  [ -n "$hint" ]
+  run_hook "$hint" "$PRIMARY/dir"
+  assert_silent
+  bash -c "$hint"
+  run_hook "git pull --ff-only origin main"
+  assert_silent
+  echo mine >"$PRIMARY/dir/b"
+  run_hook "git pull --ff-only origin main"
+  assert_denied
+  [[ "$output" != *"already match"* ]]
+}
+
+@test "a pull blocked by a staged change doesn't suggest a restore" {
+  merged_edits
+  git -C "$PRIMARY" add dir/b
+  run_hook "git pull --ff-only origin main"
+  assert_denied
+  [[ "$output" != *"already match"* ]]
+}
+
+@test "restore is denied if any file it would touch differs from origin/main" {
+  merged_edits
+  echo mine >"$PRIMARY/dir/b"
+  for c in dir/b dir . "'a file' dir/b"; do
+    run_hook "git restore $c"
+    assert_denied || { echo "for: $c"; return 1; }
+  done
+  run_hook "git restore 'a file'"
+  assert_silent
+}
+
+refuses_restore() { # refuses_restore <path>...: denied, whatever git diff makes of it
+  local c
+  for c in "$@"; do
+    run_hook "git restore $c"
+    assert_denied || { echo "allowed: $c"; return 1; }
+  done
+}
+
+@test "restore is denied when the path changed type and hides untracked work" {
+  merged_edits
+  git -C "$TMP/other" rm -q "a file" dir/b
+  git -C "$TMP/other" -c user.name=t -c user.email=t@t commit -q -m gone
+  git -C "$TMP/other" push -q origin main
+  git -C "$PRIMARY" fetch -q
+  rm "$PRIMARY/a file" && mkdir "$PRIMARY/a file" && echo mine >"$PRIMARY/a file/notes"
+  rm -r "$PRIMARY/dir" && echo mine >"$PRIMARY/dir"
+  refuses_restore "'a file'" dir/b dir .
+}
+
+@test "restore is denied through a symlink" {
+  merged_edits
+  mv "$PRIMARY/dir" "$TMP/elsewhere" && ln -s "$TMP/elsewhere" "$PRIMARY/dir"
+  mv "$PRIMARY/a file" "$TMP/target" && ln -s "$TMP/target" "$PRIMARY/a file"
+  refuses_restore dir/b "'a file'"
+}
+
+@test "restore is denied when git diff can't see the edit" {
+  merged_edits
+  echo mine >"$PRIMARY/dir/b"
+  git -C "$PRIMARY" config diff.algorithm bogus
+  refuses_restore dir/b
+  git -C "$PRIMARY" config --unset diff.algorithm
+  git -C "$PRIMARY" update-index --assume-unchanged dir/b
+  refuses_restore dir/b
+  git -C "$PRIMARY" update-index --no-assume-unchanged dir/b
+  git -C "$PRIMARY" config filter.s.clean 'grep -v SECRET'
+  echo 'dir/b filter=s' >"$PRIMARY/.git/info/attributes"
+  printf 'new\nSECRET mine\n' >"$PRIMARY/dir/b"
+  refuses_restore dir/b
+}
+
+@test "restore is denied when an edited file's name looks like a flag or a redirect" {
+  merged_edits
+  for f in -q '>x' '2>x'; do echo mine >"$PRIMARY/$f"; done
+  git -C "$PRIMARY" add -- -q '>x' '2>x'
+  refuses_restore "-- -q dir/b" "dir/b '>x'" "dir/b '2>x'"
+}
+
+@test "restore is denied for a staged or intent-to-add file" {
+  merged_edits
+  git -C "$PRIMARY" add dir/b
+  refuses_restore dir/b
+  git -C "$PRIMARY" reset -q
+  echo n >"$TMP/other/n" && git -C "$TMP/other" add n
+  git -C "$TMP/other" -c user.name=t -c user.email=t@t commit -q -m n
+  git -C "$TMP/other" push -q origin main
+  git -C "$PRIMARY" fetch -q
+  echo n >"$PRIMARY/n" && git -C "$PRIMARY" add -N n
+  refuses_restore n
+}
+
+no_hint() {
+  run_hook "git pull --ff-only origin main"
+  assert_denied
+  [[ "$output" != *"already match"* ]]
+}
+
+@test "no restore hint when following it wouldn't unblock the pull" {
+  merged_edits
+  git -C "$PRIMARY" -c user.name=t -c user.email=t@t commit -q --allow-empty -m local
+  no_hint
+  git -C "$PRIMARY" reset -q --soft HEAD~1
+  echo n >"$TMP/other/n" && git -C "$TMP/other" add n
+  git -C "$TMP/other" -c user.name=t -c user.email=t@t commit -q -m n
+  git -C "$TMP/other" push -q origin main
+  git -C "$PRIMARY" fetch -q
+  echo n >"$PRIMARY/n"
+  no_hint
+  rm "$PRIMARY/n"
+  run_hook "git pull --ff-only origin main"
+  assert_reason "already match"
+}
+
+@test "diff.relative doesn't hide a file that differs" {
+  merged_edits
+  echo mine >"$PRIMARY/dir/b"
+  git -C "$PRIMARY" config diff.relative true
+  run_hook "git -C dir restore b"
+  assert_denied
+}
+
+@test "restore is denied when the paths or the tree can't be read from the command" {
+  merged_edits
+  for c in 'git restore $F' 'git restore "$F" dir/b' 'git restore *' 'git restore {dir/b,x}' 'git restore ~/x' \
+    "git restore ':!dir'" 'git restore dir/b missing' 'git restore' 'git restore > dir/b' \
+    'git restore -s HEAD~1 dir/b' 'git restore -SW dir/b' 'git restore -p dir/b' \
+    'git --work-tree=/tmp restore dir/b' 'git -c core.worktree=/tmp restore dir/b' 'GIT_WORK_TREE=/tmp git restore dir/b'; do
+    run_hook "$c"
+    assert_denied || { echo "for: $c: $output"; return 1; }
+  done
+}
+
+@test "restore is denied off the default branch or once it has diverged" {
+  merged_edits
+  git -C "$PRIMARY" switch -q -c other
+  run_hook "git restore dir/b"
+  assert_denied
+  git -C "$PRIMARY" switch -q main
+  git -C "$PRIMARY" -c user.name=t -c user.email=t@t commit -q --allow-empty -m local
+  run_hook "git restore dir/b"
+  assert_denied
+}
