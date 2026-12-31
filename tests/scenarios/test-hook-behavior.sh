@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# not-in-ci: needs a logged-in Claude Code and spends real tokens
 # Test scenarios for the buildkite plugin hook behavior.
 #
 # Runs Claude Code with the plugin installed via test-claude,
