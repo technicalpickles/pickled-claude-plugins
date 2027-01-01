@@ -17,6 +17,14 @@ local bash_compat = new Step {
   }
 }
 
+// Skills and commands only name bundled files that exist
+local skill_references = new Step {
+  check = new CommandSpec {
+    command = "./scripts/check-skill-references.py"
+    effect = "read"
+  }
+}
+
 // Conventional commit format check (basic)
 local conventional_commit = (Builtins.check_conventional_commit) {}
 
@@ -29,6 +37,7 @@ local validate_commit_scope = new Step {
 steps {
   ["validate-versions"] = validate_versions
   ["bash-compat"] = bash_compat
+  ["skill-references"] = skill_references
 }
 
 hooks {

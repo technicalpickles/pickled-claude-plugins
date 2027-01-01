@@ -134,6 +134,8 @@ See [references/index.md](references/index.md) for complete list.
 See `@references/index.md` for complete list.
 ```
 
+Paths resolve from the file that names them. A skill that uses a sibling skill's file writes `../obsidian/references/pipeline.md`, and a command writes `../skills/obsidian/references/pipeline.md`. `scripts/check-skill-references.py` fails (CI and the hk pre-commit hook) when a `references/`, `scripts/`, `templates/` or `assets/` path in a SKILL.md or command doesn't resolve, and prints the path that does.
+
 The `@path/to/file` import syntax is a CLAUDE.md-specific feature. In SKILL.md files, Claude reads linked files on demand using progressive disclosure.
 
 ### Description Tuning Has a Structural Ceiling
