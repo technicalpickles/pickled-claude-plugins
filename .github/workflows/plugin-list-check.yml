@@ -22,3 +22,6 @@ jobs:
         run: |
           chmod +x ./scripts/generate-plugin-table.sh
           ./scripts/generate-plugin-table.sh --check
+
+      - name: Test the generator
+        run: ./tests/scenarios/test-plugin-table.sh
