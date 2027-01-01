@@ -1,0 +1,24 @@
+name: Suites Run in CI
+
+# No `paths` filter: a new suite anywhere has to trigger this.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check-suites:
+    name: Every test suite runs in CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v8.1.0
+
+      - name: Test the check
+        run: ./tests/scenarios/test-suites-run-in-ci.sh
+
+      - name: Check every suite has a job
+        run: ./scripts/check-suites-run-in-ci.py

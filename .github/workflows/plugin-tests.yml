@@ -10,6 +10,7 @@ on:
       - 'plugins/actually-lsp/**'
       - 'plugins/discord/**'
       - 'plugins/git/**'
+      - 'plugins/herdr/**'
       - 'plugins/hk/**'
       - 'plugins/picklestack/**'
       - 'plugins/stay-principled/**'
@@ -96,6 +97,9 @@ jobs:
 
       - name: Run bats
         run: bats hooks/tests/
+
+      - name: Run pull-feedback golden tests
+        run: skills/pull-feedback/tests/run-tests.sh
 
   bats-discord:
     name: bats (discord)

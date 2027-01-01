@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# not-in-ci: av is macOS-only and needs the app, so every test would skip
 
 # Checks what the automic-vault skill tells agents against the real `av` CLI,
 # and against an upstream source checkout when one is present. Local only:
