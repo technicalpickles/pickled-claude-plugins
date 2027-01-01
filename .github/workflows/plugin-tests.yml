@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'plugins/actually-lsp/**'
+      - 'plugins/dev-tools/**'
       - 'plugins/discord/**'
       - 'plugins/git/**'
       - 'plugins/herdr/**'
@@ -143,5 +144,25 @@ jobs:
       - name: Install bats
         run: sudo apt-get update && sudo apt-get install -y bats
 
+      - name: Run bats
+        run: bats tests/
+
+  bats-dev-tools:
+    name: bats (dev-tools)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/dev-tools
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats
+
+      # Uses the runner's preinstalled Google Chrome.
       - name: Run bats
         run: bats tests/
