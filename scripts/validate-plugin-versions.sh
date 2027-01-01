@@ -8,6 +8,8 @@
 #    (remote plugins with an object source live in another repo and are skipped)
 # 3. All plugin directories must have a plugin.json file
 # 4. All plugins with plugin.json must be registered in marketplace.json
+# 5. No plugin ships commands/<name>.md and skills/<name>/SKILL.md together:
+#    Claude Code then loads the command and never the skill
 #
 # Usage:
 #   ./scripts/validate-plugin-versions.sh
@@ -23,6 +25,12 @@ MARKETPLACE_JSON="$REPO_ROOT/.claude-plugin/marketplace.json"
 PLUGINS_DIR="$REPO_ROOT/plugins"
 
 errors=0
+
+# Check 5 exceptions. Both commands do things their skill doesn't, so deleting or
+# renaming one changes behavior (see PR #170). Remove a line once it's resolved,
+# and don't add one: rename the new command instead.
+SHADOWED_SKILLS="second-brain/connect
+second-brain/route"
 
 echo "Validating plugin versioning..."
 echo
@@ -113,6 +121,30 @@ if [[ -f "$MARKETPLACE_JSON" ]]; then
     fi
 else
     echo "  WARNING: marketplace.json not found at $MARKETPLACE_JSON"
+fi
+echo
+
+# Check 5: No command shares a name with a skill in the same plugin
+echo "Checking no command hides a skill of the same name..."
+shadow_errors=0
+for command_md in "$PLUGINS_DIR"/*/commands/*.md; do
+    [[ -f "$command_md" ]] || continue
+    plugin_dir="${command_md%/commands/*}"
+    plugin_name=$(basename "$plugin_dir")
+    name=$(basename "$command_md" .md)
+    [[ -f "$plugin_dir/skills/$name/SKILL.md" ]] || continue
+    grep -qxF "$plugin_name/$name" <<< "$SHADOWED_SKILLS" && continue
+
+    echo "  ERROR: plugins/$plugin_name/commands/$name.md hides plugins/$plugin_name/skills/$name/SKILL.md"
+    echo "         Claude Code loads the command for both /$plugin_name:$name and the Skill tool."
+    echo "         Delete the command if it only wraps the skill (/$plugin_name:$name still works),"
+    echo "         or rename it if it does something of its own."
+    shadow_errors=$((shadow_errors + 1))
+done
+errors=$((errors + shadow_errors))
+
+if [[ $shadow_errors -eq 0 ]]; then
+    echo "  OK: No new command hides a skill"
 fi
 echo
 
